@@ -102,6 +102,22 @@ public actor ResticRunner {
         )
     }
 
+    /// Runs `restic diff`, yielding one change per differing path, with the
+    /// same lifecycle as the other streams. Streamed because between two
+    /// snapshots far apart that can be hundreds of thousands of lines.
+    public nonisolated func diffStream(
+        _ command: ResticCommand,
+        destination: Destination,
+        credentials: RepoCredentials
+    ) -> AsyncThrowingStream<ResticDiffChange, Error> {
+        eventStream(
+            command,
+            destination: destination,
+            credentials: credentials,
+            decodeLine: ResticJSON.decodeDiffChange(fromLine:)
+        )
+    }
+
     /// Shared subprocess JSON-lines pipeline behind both streams.
     private nonisolated func eventStream<Event: Sendable>(
         _ command: ResticCommand,
