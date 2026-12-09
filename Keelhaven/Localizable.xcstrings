@@ -333,16 +333,6 @@
         }
       }
     },
-    "All fields are required.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "所有字段均为必填"
-          }
-        }
-      }
-    },
     "All fields except the path prefix are required.": {
       "localizations": {
         "zh-Hans": {
@@ -2574,16 +2564,6 @@
         }
       }
     },
-    "Uses your existing SSH keys (~/.ssh) or ssh-agent for authentication.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用您已有的 SSH 密钥（~/.ssh）或 ssh-agent 进行认证。"
-          }
-        }
-      }
-    },
     "Verification": {
       "localizations": {
         "zh-Hans": {
@@ -2982,6 +2962,126 @@
           "stringUnit": {
             "state": "translated",
             "value": "这次备份里没有任何内容。"
+          }
+        }
+      }
+    },
+    "SSH key": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSH 密钥"
+          }
+        }
+      }
+    },
+    "Default keys and ssh-agent": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认密钥和 ssh-agent"
+          }
+        }
+      }
+    },
+    "Use the default keys": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用默认密钥"
+          }
+        }
+      }
+    },
+    "Without a key, ssh tries your ssh-agent, the IdentityFile lines in ~/.ssh/config and the default names such as id_ed25519 — not every key in ~/.ssh.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不指定密钥时，ssh 只会尝试 ssh-agent、~/.ssh/config 里的 IdentityFile，以及 id_ed25519 等默认名称的密钥，并不会尝试 ~/.ssh 里的每一个密钥。"
+          }
+        }
+      }
+    },
+    "Only this key is offered to the server. If it has a passphrase, add it to ssh-agent or the Keychain first: Keelhaven cannot answer a prompt.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只会向服务器提供这一个密钥。如果它设有密码短语，请先把它加入 ssh-agent 或钥匙串：Keelhaven 无法回答输入提示。"
+          }
+        }
+      }
+    },
+    "Enter the key's full path, starting with / or ~.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入密钥的完整路径，以 / 或 ~ 开头。"
+          }
+        }
+      }
+    },
+    "There is no key file at this path.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此路径下没有密钥文件。"
+          }
+        }
+      }
+    },
+    "That's the public key. Choose the private key: the same name without .pub.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是公钥。请选择私钥：即去掉 .pub 后的同名文件。"
+          }
+        }
+      }
+    },
+    "Keelhaven can't pass a path with quotes, line breaks or a trailing backslash to ssh. Rename or move the key.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keelhaven 无法把含有引号、换行或以反斜杠结尾的路径传给 ssh。请重命名或移动该密钥。"
+          }
+        }
+      }
+    },
+    "Use Key": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用此密钥"
+          }
+        }
+      }
+    },
+    "Choose the private key to log in with — the file without .pub.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择用于登录的私钥——不带 .pub 的那个文件。"
+          }
+        }
+      }
+    },
+    "All fields except the SSH key are required.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "除 SSH 密钥外，所有字段都必须填写。"
           }
         }
       }

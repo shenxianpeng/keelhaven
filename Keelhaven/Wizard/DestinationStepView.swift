@@ -243,11 +243,9 @@ struct DestinationStepView: View {
             }
             .formStyle(.columns)
             .textFieldStyle(.roundedBorder)
-            Text("Uses your existing SSH keys (~/.ssh) or ssh-agent for authentication.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
+            SSHKeyField(path: $model.sftpIdentityFile)
             if !model.destinationFieldsComplete {
-                Text("All fields are required.")
+                Text("All fields except the SSH key are required.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }

@@ -95,7 +95,8 @@ struct EditPlanWindowView: View {
                         checkCadence: model.options.checkCadence,
                         retention: model.options.builtRetention(),
                         performance: model.options.builtPerformance(),
-                        backupOptions: model.options.builtBackupOptions()
+                        backupOptions: model.options.builtBackupOptions(),
+                        sftpIdentityFile: model.builtIdentityFile
                     )
                     dismiss()
                 }
@@ -163,6 +164,12 @@ struct EditPlanWindowView: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            // The one part of a destination that can change: the same server
+            // and repository, reached with another key.
+            if case .sftp = plan.destination {
+                SSHKeyField(path: $model.sftpIdentityFile)
+                    .padding(.top, 4)
+            }
         }
     }
 }

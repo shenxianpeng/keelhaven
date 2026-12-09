@@ -113,7 +113,7 @@ public actor ResticRunner {
         return AsyncThrowingStream { continuation in
             let process = Process()
             process.executableURL = binaryURL
-            process.arguments = command.arguments
+            process.arguments = destination.resticOptions + command.arguments
             process.environment = credentials.environment(for: destination)
             process.standardInput = FileHandle.nullDevice
 
@@ -186,7 +186,7 @@ public actor ResticRunner {
     ) async throws -> ExecutionResult {
         let process = Process()
         process.executableURL = binaryURL
-        process.arguments = command.arguments
+        process.arguments = destination.resticOptions + command.arguments
         process.environment = credentials.environment(for: destination)
         process.standardInput = FileHandle.nullDevice
 
