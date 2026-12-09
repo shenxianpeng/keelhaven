@@ -6,32 +6,48 @@ import KeelhavenCore
 /// underneath. Shared by the wizard's SFTP form and Edit Plan, which is the
 /// one place a plan's destination can still change, since a new key for the
 /// same server is not a new repository.
-struct SSHKeyField: View {
-    @Binding var path: String
+///
+/// Two views rather than one, so the wizard can put the row inside its
+/// form, where the label lines up with User, Host and the rest, and the
+/// note under it.
+enum SSHKeyField {
+    /// "SSH key", the path, and the buttons that fill or clear it.
+    struct Row: View {
+        @Binding var path: String
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                TextField("SSH key", text: $path, prompt: Text("Default keys and ssh-agent"))
-                    .textFieldStyle(.roundedBorder)
-                Button("Choose…") {
-                    if let picked = Self.pickKey(startingAt: path) {
-                        path = picked
+        var body: some View {
+            LabeledContent("SSH key") {
+                HStack {
+                    TextField("SSH key", text: $path, prompt: Text("Default keys and ssh-agent"))
+                        .textFieldStyle(.roundedBorder)
+                        .labelsHidden()
+                    Button("Choose…") {
+                        if let picked = SSHKeyField.pickKey(startingAt: path) {
+                            path = picked
+                        }
                     }
-                }
-                if !path.isEmpty {
-                    Button {
-                        path = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
+                    if !path.isEmpty {
+                        Button {
+                            path = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Use the default keys")
                     }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("Use the default keys")
                 }
             }
-            if let problem = Self.problem(with: path) {
-                HintCallout(.error, verbatim: Self.message(for: problem))
+        }
+    }
+
+    /// What is wrong with the path, or else what ssh will do with it.
+    struct Note: View {
+        let path: String
+
+        var body: some View {
+            if let problem = SSHKeyField.problem(with: path) {
+                HintCallout(.error, verbatim: SSHKeyField.message(for: problem))
             } else {
                 Text(path.isEmpty
                      ? "Without a key, ssh tries your ssh-agent, the IdentityFile lines in ~/.ssh/config and the default names such as id_ed25519 — not every key in ~/.ssh."
@@ -60,7 +76,7 @@ struct SSHKeyField: View {
         SFTPConfig.problem(withIdentityFile: resolved(path))
     }
 
-    private static func message(for problem: SFTPConfig.IdentityFileProblem) -> String {
+    fileprivate static func message(for problem: SFTPConfig.IdentityFileProblem) -> String {
         switch problem {
         case .notAbsolute:
             return String(localized: "Enter the key's full path, starting with / or ~.")
@@ -75,7 +91,7 @@ struct SSHKeyField: View {
 
     /// An open panel that starts in `~/.ssh` and shows it, since Finder
     /// hides dot folders and every key lives in one.
-    private static func pickKey(startingAt current: String) -> String? {
+    fileprivate static func pickKey(startingAt current: String) -> String? {
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = false

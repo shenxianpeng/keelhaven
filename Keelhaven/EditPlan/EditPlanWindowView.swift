@@ -167,8 +167,11 @@ struct EditPlanWindowView: View {
             // The one part of a destination that can change: the same server
             // and repository, reached with another key.
             if case .sftp = plan.destination {
-                SSHKeyField(path: $model.sftpIdentityFile)
-                    .padding(.top, 4)
+                VStack(alignment: .leading, spacing: 4) {
+                    SSHKeyField.Row(path: $model.sftpIdentityFile)
+                    SSHKeyField.Note(path: model.sftpIdentityFile)
+                }
+                .padding(.top, 4)
             }
         }
     }
