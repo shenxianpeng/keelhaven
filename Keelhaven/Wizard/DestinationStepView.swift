@@ -245,14 +245,13 @@ struct DestinationStepView: View {
                 TextField("Host", text: $model.sftpHost, prompt: Text("nas.local"))
                 TextField("Port", text: $model.sftpPort)
                 TextField("Path on server", text: $model.sftpPath, prompt: Text("/backups/mac"))
+                SSHKeyField.Row(path: $model.sftpIdentityFile)
             }
             .formStyle(.columns)
             .textFieldStyle(.roundedBorder)
-            Text("Uses your existing SSH keys (~/.ssh) or ssh-agent for authentication.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
+            SSHKeyField.Note(path: model.sftpIdentityFile)
             if !model.destinationFieldsComplete {
-                Text("All fields are required.")
+                Text("All fields except the SSH key are required.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
