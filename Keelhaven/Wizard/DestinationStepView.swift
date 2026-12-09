@@ -184,13 +184,18 @@ struct DestinationStepView: View {
 
     private var advancedContent: some View {
         VStack(alignment: .leading, spacing: 12) {
+            // A pop-up, not a segmented control: four segments with these
+            // labels need 606 points, and the wizard's fixed window leaves
+            // 520 for content, so the whole step was laid out wider than the
+            // window and clipped on both sides. A pop-up stays this size
+            // however many destination types there are.
             Picker("Destination type", selection: $model.destinationType) {
                 ForEach(DestinationType.allCases) { type in
                     Text(type.localizedTitle).tag(type)
                 }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            .pickerStyle(.menu)
+            .fixedSize()
 
             remoteForms
 
