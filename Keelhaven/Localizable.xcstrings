@@ -3182,16 +3182,6 @@
         }
       }
     },
-    "What was restored before you stopped is still in the folder.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "停止前已恢复的内容仍在文件夹中。"
-          }
-        }
-      }
-    },
     "Restore Changes brings back only what changed in each snapshot from %@ to %@, each into its own folder with a list of the changes. The first is only the starting point.": {
       "localizations": {
         "zh-Hans": {
@@ -3286,6 +3276,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "选择更改的存放位置。Keelhaven 会新建一个文件夹，并在其中为每个快照各建一个文件夹，绝不会动您现有的文件。"
+          }
+        }
+      }
+    },
+    "The restore did not finish": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复未完成"
+          }
+        }
+      }
+    },
+    "%lld of %lld snapshots were restored completely.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$lld 个快照中有 %1$lld 个已完整恢复。"
+          }
+        }
+      }
+    },
+    "“%@” holds only part of the next snapshot. Its list of changes shows everything that should be there.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”只包含下一个快照的一部分。其中的更改清单列出了应有的全部内容。"
           }
         }
       }

@@ -14,8 +14,11 @@ import Foundation
 /// - `T` a path that is now a different kind of thing: a file that became a
 ///   folder, or the reverse. restic does **not** list what is inside such a
 ///   folder, neither the new contents nor the old.
-/// - `U` metadata only. restic prints it only for `--metadata`, which
-///   `ResticCommand.diff` never passes.
+/// - `U` metadata only, printed for `--metadata` (`ResticCommand.diff`
+///   passes it): permissions or dates changed, or — the reason for the flag
+///   — a symlink now points somewhere else. Without the flag restic does not
+///   report that link at all. A file whose contents changed is `M`, not
+///   `MU`: `U` means nothing but the metadata.
 ///
 /// A path that ends in `/` is a folder: in the newer snapshot, or for `-` in
 /// the older one.
@@ -23,6 +26,9 @@ public struct SnapshotChanges: Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
         case added
         case modified
+        /// restic's `U` on anything but a folder: the same contents with
+        /// other metadata, or a symlink with a new target.
+        case metadataChanged
         case typeChanged
         case removed
     }
@@ -56,11 +62,16 @@ public struct SnapshotChanges: Equatable, Sendable {
             kind = .added
         case "-":
             kind = .removed
-        case "U":
-            // Nothing in the data changed, so there is nothing to restore —
-            // and listing it would bury the real changes under every folder a
-            // change touched, since each of those has a new date too.
+        case "U" where change.path.hasSuffix("/"):
+            // A folder's own permissions or dates. Restoring it would mean
+            // restoring everything inside it, and listing it would bury the
+            // real changes under every folder a change touched, since each
+            // of those has a new date too.
             return
+        case "U":
+            // A symlink retargeted, or a file's permissions or dates. The
+            // restore brings it back as the newer snapshot has it.
+            kind = .metadataChanged
         default:
             // `T`, `M`, `M?` — and anything a later restic adds. Taking an
             // unknown modifier for a change restores a file that perhaps did
@@ -71,8 +82,8 @@ public struct SnapshotChanges: Equatable, Sendable {
     }
 
     public var added: [Entry] { entries.filter { $0.kind == .added } }
-    /// Contents changed, or the kind of thing changed.
-    public var modified: [Entry] { entries.filter { $0.kind == .modified || $0.kind == .typeChanged } }
+    /// Contents, metadata or the kind of thing changed.
+    public var modified: [Entry] { entries.filter { $0.kind != .added && $0.kind != .removed } }
     public var removed: [Entry] { entries.filter { $0.kind == .removed } }
 
     /// The paths to restore from the newer snapshot: everything added or

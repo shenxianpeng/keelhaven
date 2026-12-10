@@ -232,19 +232,39 @@ struct RestoreWindowView: View {
                         .keyboardShortcut(.defaultAction)
                 }
 
-            case .changesStopped(let targetURL):
+            case .changesInterrupted(let targetURL, let finished, let incompleteFolder, let stepCount, let failure):
                 Spacer()
                 HStack {
                     Spacer()
                     VStack(spacing: 8) {
-                        Image(systemName: "stop.circle")
-                            .font(.system(size: 36))
-                            .foregroundStyle(.secondary)
-                        Text("Stopped")
-                            .font(.headline)
-                        Text("What was restored before you stopped is still in the folder.")
+                        if let failure {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.system(size: 36))
+                                .foregroundStyle(.orange)
+                            Text("The restore did not finish")
+                                .font(.headline)
+                            Text(failure)
+                                .font(.callout)
+                                .foregroundStyle(.red)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            Image(systemName: "stop.circle")
+                                .font(.system(size: 36))
+                                .foregroundStyle(.secondary)
+                            Text("Stopped")
+                                .font(.headline)
+                        }
+                        Text("\(finished.count) of \(stepCount) snapshots were restored completely.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
+                        if let incompleteFolder {
+                            Text("“\(incompleteFolder.lastPathComponent)” holds only part of the next snapshot. Its list of changes shows everything that should be there.")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         Text(targetURL.path)
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -257,7 +277,11 @@ struct RestoreWindowView: View {
                 HStack {
                     Spacer()
                     Button("Show in Finder") {
-                        NSWorkspace.shared.activateFileViewerSelecting([targetURL])
+                        // The folders themselves, selected inside the one
+                        // that holds them. There is always at least one.
+                        NSWorkspace.shared.activateFileViewerSelecting(
+                            finished.map(\.folder) + [incompleteFolder].compactMap { $0 }
+                        )
                     }
                     Button("Done") { dismiss() }
                         .keyboardShortcut(.defaultAction)

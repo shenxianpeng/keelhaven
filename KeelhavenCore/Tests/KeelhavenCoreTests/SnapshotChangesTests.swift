@@ -5,10 +5,13 @@ import XCTest
 /// restic. `Fixtures/diff.jsonl` is unmodified restic 0.19.1 output for two
 /// snapshots of a folder in which a file was edited, a folder was removed, a
 /// folder and a file were added, a link appeared, and one file became a
-/// folder while one folder became a file.
+/// folder while one folder became a file. `Fixtures/diff-metadata.jsonl` is
+/// the same for `diff --metadata` and two snapshots between which a link was
+/// pointed at another file, one file's permissions and another's date
+/// changed, a file was edited and one was added.
 final class SnapshotChangesTests: XCTestCase {
-    private func fixtureChanges() throws -> [ResticDiffChange] {
-        let url = try XCTUnwrap(Bundle.module.url(forResource: "Fixtures/diff.jsonl", withExtension: nil))
+    private func fixtureChanges(_ name: String = "diff.jsonl") throws -> [ResticDiffChange] {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "Fixtures/\(name)", withExtension: nil))
         let text = try String(contentsOf: url, encoding: .utf8)
         return text.split(separator: "\n").compactMap { ResticJSON.decodeDiffChange(fromLine: String($0)) }
     }
@@ -62,7 +65,31 @@ final class SnapshotChangesTests: XCTestCase {
         ])
     }
 
-    func testMetadataOnlyIsIgnoredAndUnknownModifiersCountAsChanges() {
+    /// Without `--metadata` restic says nothing about `link`, whose target
+    /// is all that changed. With it, `link` and the two files whose
+    /// permissions or date changed are `U`, and so is every folder above a
+    /// change, which is left off.
+    func testMetadataChangesAreRestoredButNotForFolders() throws {
+        let changes = SnapshotChanges(try fixtureChanges("diff-metadata.jsonl"))
+
+        XCTAssertEqual(changes.modified.map(\.path), [
+            "/src/b.txt",
+            "/src/dir/x.txt",
+            "/src/edited.txt",
+            "/src/link",
+        ])
+        XCTAssertEqual(changes.modified.map(\.kind), [.metadataChanged, .metadataChanged, .modified, .metadataChanged])
+        XCTAssertEqual(changes.added.map(\.path), ["/src/new.txt"])
+        XCTAssertEqual(changes.restorePaths, [
+            "/src/b.txt",
+            "/src/dir/x.txt",
+            "/src/edited.txt",
+            "/src/link",
+            "/src/new.txt",
+        ])
+    }
+
+    func testUnknownModifiersCountAsChanges() {
         var changes = SnapshotChanges()
         changes.record(ResticDiffChange(path: "/a/", modifier: "U"))
         changes.record(ResticDiffChange(path: "/a/rotten", modifier: "M?"))
@@ -136,7 +163,7 @@ final class SnapshotChangesTests: XCTestCase {
     // MARK: - Commands
 
     func testDiffAndListedRestoreArguments() {
-        XCTAssertEqual(ResticCommand.diff(from: "aaa", to: "bbb").arguments, ["diff", "aaa", "bbb", "--json"])
+        XCTAssertEqual(ResticCommand.diff(from: "aaa", to: "bbb").arguments, ["diff", "aaa", "bbb", "--metadata", "--json"])
         XCTAssertEqual(
             ResticCommand.restoreListed(snapshotID: "bbb", target: "/out", includeFile: "/tmp/list", includes: ["/d/a\nb*"]).arguments,
             ["restore", "bbb", "--target", "/out", "--json", "--include-file", "/tmp/list", "--include", "/d/a\nb\\*"]

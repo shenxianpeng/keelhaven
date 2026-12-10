@@ -96,6 +96,7 @@ final class DifferentialRestoreTests: XCTestCase {
             ResticDiffChange(path: "/u/edited.txt", modifier: "M"),
             ResticDiffChange(path: "/u/rotten.txt", modifier: "M?"),
             ResticDiffChange(path: "/u/now-a-folder/", modifier: "T"),
+            ResticDiffChange(path: "/u/link", modifier: "U"),
             ResticDiffChange(path: "/u/gone/", modifier: "-"),
             ResticDiffChange(path: "/u/Icon\r", modifier: "-"),
         ])
@@ -107,10 +108,11 @@ final class DifferentialRestoreTests: XCTestCase {
         Added (1)
         /u/new.txt
 
-        Modified (3)
+        Modified (4)
         /u/edited.txt
         /u/rotten.txt (contents changed but its dates and size did not, which can mean disk corruption)
         /u/now-a-folder/ (changed between file and folder)
+        /u/link (same contents, but its permissions or dates changed, or it is a link that now points elsewhere)
 
         Deleted (2). Not restored: they are not in this snapshot.
         /u/gone/
@@ -307,16 +309,49 @@ final class DifferentialRestoreTests: XCTestCase {
         XCTAssertTrue(stages.contains(.init(step: 0, stepCount: 1, stage: .comparing(changesFound: 500))))
     }
 
-    func testAScratchFolderThatIsNotThereFailsTheRun() async throws {
+    /// The case `diff --metadata` is there for: a link pointed at another
+    /// file, and nothing else changed. Without the flag restic reports no
+    /// change at all, and the step restored nothing.
+    func testRestoresALinkWhoseTargetChanged() async throws {
+        let repository = try await makeRepository()
+        try write("a", to: "a.txt", in: repository)
+        try write("b", to: "b.txt", in: repository)
+        let link = repository.source.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "a.txt")
+        try await backUp(repository)
+        try FileManager.default.removeItem(at: link)
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "b.txt")
+        try await backUp(repository)
+
+        let results = try await repository.runner.restoreChanges(
+            across: try await snapshots(of: repository),
+            into: workDirectory.appendingPathComponent("changes", isDirectory: true),
+            destination: repository.destination,
+            credentials: repository.credentials,
+            describe: { $0.id },
+            progress: { _ in }
+        )
+        XCTAssertEqual(results.map(\.modified), [1])
+        let restored = results[0].folder.appendingPathComponent(link.path)
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: restored.path), "b.txt")
+        XCTAssertEqual(try restoredFiles(in: results[0].folder, of: repository), [:])
+    }
+
+    /// The include file cannot be written, so the first step fails part-way:
+    /// its folder exists but holds nothing. It is renamed to say so, with
+    /// the list of what it should have held.
+    func testAFailedStepIsMarkedIncomplete() async throws {
         let repository = try await makeRepository()
         try await backUp(repository)
         try write("x", to: "x.txt", in: repository)
         try await backUp(repository)
+        let series = try await snapshots(of: repository)
+        let target = workDirectory.appendingPathComponent("changes", isDirectory: true)
 
         do {
             _ = try await repository.runner.restoreChanges(
-                across: try await snapshots(of: repository),
-                into: workDirectory.appendingPathComponent("changes", isDirectory: true),
+                across: series,
+                into: target,
                 destination: repository.destination,
                 credentials: repository.credentials,
                 scratchDirectory: workDirectory.appendingPathComponent("nowhere", isDirectory: true),
@@ -324,13 +359,61 @@ final class DifferentialRestoreTests: XCTestCase {
                 progress: { _ in }
             )
             XCTFail("Expected the include file to fail")
-        } catch let error as CocoaError {
-            XCTAssertEqual(error.code, .fileWriteUnknown)
+        } catch let interrupted as DifferentialRestore.Interrupted {
+            XCTAssertEqual((interrupted.underlying as? CocoaError)?.code, .fileWriteUnknown)
+            XCTAssertTrue(interrupted.finished.isEmpty)
+            let folder = try XCTUnwrap(interrupted.incompleteFolder)
+            let name = DifferentialRestore.folderName(for: series[1])
+            XCTAssertEqual(folder.lastPathComponent, "\(name) (incomplete)")
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: target.path), [folder.lastPathComponent])
+            let list = try String(contentsOf: folder.appendingPathComponent("Keelhaven changes.txt"), encoding: .utf8)
+            XCTAssertTrue(list.contains("INCOMPLETE: the restore stopped"), list)
+            XCTAssertTrue(list.contains("/x.txt\n"), list)
         }
     }
 
-    func testAFailedComparisonFailsTheRun() async throws {
+    /// restic itself fails: the step's folder is already there, and nothing
+    /// may be written into it. Nor can it be renamed, which on macOS needs
+    /// write access to the folder itself, so it is reported under the name
+    /// it has. The run still waits for restic and ends `Interrupted`.
+    func testAFailedResticRestoreIsMarkedIncomplete() async throws {
         let repository = try await makeRepository()
+        try await backUp(repository)
+        try write("x", to: "x.txt", in: repository)
+        try await backUp(repository)
+        let series = try await snapshots(of: repository)
+        let target = workDirectory.appendingPathComponent("changes", isDirectory: true)
+        let locked = target.appendingPathComponent(DifferentialRestore.folderName(for: series[1]), isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: locked,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o500]
+        )
+
+        do {
+            _ = try await repository.runner.restoreChanges(
+                across: series,
+                into: target,
+                destination: repository.destination,
+                credentials: repository.credentials,
+                describe: { $0.id },
+                progress: { _ in }
+            )
+            XCTFail("Expected restic restore to fail")
+        } catch let interrupted as DifferentialRestore.Interrupted {
+            XCTAssertTrue(interrupted.underlying is ResticError, "\(interrupted.underlying)")
+            let folder = try XCTUnwrap(interrupted.incompleteFolder)
+            XCTAssertEqual(folder, locked)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+        }
+    }
+
+    /// The second comparison fails. The first step is whole and reported as
+    /// such, and the second never got a folder.
+    func testAFailedComparisonKeepsTheStepsBeforeIt() async throws {
+        let repository = try await makeRepository()
+        try await backUp(repository)
+        try write("x", to: "x.txt", in: repository)
         try await backUp(repository)
         var series = try await snapshots(of: repository)
         series.append(try snapshot("ffffffffffffffff", at: "2030-01-01T00:00:00Z"))
@@ -345,9 +428,78 @@ final class DifferentialRestoreTests: XCTestCase {
                 progress: { _ in }
             )
             XCTFail("Expected restic diff to fail")
-        } catch is ResticError {
+        } catch let interrupted as DifferentialRestore.Interrupted {
             // restic cannot find the made-up snapshot.
+            XCTAssertTrue(interrupted.underlying is ResticError)
+            XCTAssertEqual(interrupted.finished.map(\.snapshot.id), [series[1].id])
+            XCTAssertNil(interrupted.incompleteFolder)
         }
+    }
+
+    /// Stopped while the second step is restoring: six files, one restic
+    /// run each, and the stop comes with the first. Only the renamed folder
+    /// is left of that step: restic is waited for, so it cannot bring the
+    /// old name back by writing after the rename.
+    func testAStopMarksTheStepUnderWayIncomplete() async throws {
+        let repository = try await makeRepository()
+        try await backUp(repository)
+        try write("one", to: "one.txt", in: repository)
+        try await backUp(repository)
+        for index in 0..<6 {
+            try write("\(index)", to: "two-\(index).txt", in: repository)
+        }
+        try await backUp(repository)
+        let series = try await snapshots(of: repository)
+        let target = workDirectory.appendingPathComponent("changes", isDirectory: true)
+
+        do {
+            _ = try await repository.runner.restoreChanges(
+                across: series,
+                into: target,
+                destination: repository.destination,
+                credentials: repository.credentials,
+                batchSize: 1,
+                describe: { $0.id },
+                progress: { progress in
+                    if progress.step == 1, case .restoring = progress.stage {
+                        withUnsafeCurrentTask { $0?.cancel() }
+                    }
+                }
+            )
+            XCTFail("Expected the stop to end the run")
+        } catch let interrupted as DifferentialRestore.Interrupted {
+            XCTAssertTrue(interrupted.underlying is CancellationError)
+            XCTAssertEqual(interrupted.finished.map(\.snapshot.id), [series[1].id])
+            let folder = try XCTUnwrap(interrupted.incompleteFolder)
+            XCTAssertTrue(folder.lastPathComponent.hasSuffix(" (incomplete)"))
+            XCTAssertEqual(
+                Set(try FileManager.default.contentsOfDirectory(atPath: target.path)),
+                [interrupted.finished[0].folder.lastPathComponent, folder.lastPathComponent]
+            )
+        }
+    }
+
+    /// Marking is best effort: with the folder gone there is nothing to
+    /// write into or rename, and the folder is returned as it was.
+    func testMarkingAFolderThatIsGoneLeavesItsName() {
+        let gone = workDirectory.appendingPathComponent("gone", isDirectory: true)
+        XCTAssertEqual(DifferentialRestore.markIncomplete(gone, listing: "x"), gone)
+    }
+
+    func testProcessExitWaitsForTheSignalOrTheLimit() async {
+        let signalled = ProcessExit()
+        signalled.signal()
+        await signalled.wait()
+
+        let later = ProcessExit()
+        Task.detached {
+            try? await Task.sleep(for: .milliseconds(20))
+            later.signal()
+        }
+        await later.wait()
+
+        // Never signalled: the limit ends the wait.
+        await ProcessExit().wait(atMost: .milliseconds(20))
     }
 }
 

@@ -80,8 +80,10 @@ public enum ResticCommand: Equatable, Sendable {
     /// non-empty, or restic would restore the whole snapshot.
     case restoreListed(snapshotID: String, target: String, includeFile: String?, includes: [String])
     /// What changed from one snapshot to the next, one JSON line per path
-    /// (`SnapshotChanges`). Without `--metadata`: a change to nothing but
-    /// permissions or dates has no data to bring back.
+    /// (`SnapshotChanges`). With `--metadata`: without it restic reports
+    /// nothing at all for a symlink whose target changed, since a link has
+    /// no contents to compare. The flag also reports changed permissions
+    /// and dates, as `U`.
     case diff(from: String, to: String)
     /// Clears stale locks so retention passes can run again.
     ///
@@ -132,7 +134,7 @@ public enum ResticCommand: Equatable, Sendable {
                 + (includeFile.map { ["--include-file", $0] } ?? [])
                 + includes.flatMap { ["--include", Self.literalPattern($0)] }
         case .diff(let from, let to):
-            return ["diff", from, to, "--json"]
+            return ["diff", from, to, "--metadata", "--json"]
         case .unlock:
             return ["unlock"]
         }

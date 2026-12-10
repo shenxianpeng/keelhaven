@@ -25,8 +25,16 @@ final class RestoreModel {
         /// A differential restore under way. Nil until the first step starts.
         case restoringChanges(DifferentialRestore.Progress?)
         case changesFinished(targetURL: URL, steps: [DifferentialRestore.StepResult])
-        /// Stopped part-way. What finished before the stop stays in the folder.
-        case changesStopped(targetURL: URL)
+        /// Stopped or failed part-way, with something on disk to show for it.
+        /// `finished` are whole; `incompleteFolder` is the step that was under
+        /// way, renamed to say so. `failure` is nil for a stop.
+        case changesInterrupted(
+            targetURL: URL,
+            finished: [DifferentialRestore.StepResult],
+            incompleteFolder: URL?,
+            stepCount: Int,
+            failure: String?
+        )
         case failed(String)
     }
 
@@ -338,12 +346,25 @@ final class RestoreModel {
                 )
                 phase = .changesFinished(targetURL: folder, steps: steps)
             } catch {
-                if Task.isCancelled, let targetURL {
-                    phase = .changesStopped(targetURL: targetURL)
-                } else if Task.isCancelled {
-                    phase = .selecting
+                let interrupted = error as? DifferentialRestore.Interrupted
+                let failure = Task.isCancelled ? nil : errorText(interrupted?.underlying ?? error)
+                let finished = interrupted?.finished ?? []
+                let incompleteFolder = interrupted?.incompleteFolder
+                if let targetURL, !finished.isEmpty || incompleteFolder != nil {
+                    phase = .changesInterrupted(
+                        targetURL: targetURL,
+                        finished: finished,
+                        incompleteFolder: incompleteFolder,
+                        stepCount: series.stepCount,
+                        failure: failure
+                    )
                 } else {
-                    phase = .failed(errorText(error))
+                    // Nothing came back: no folder to point at, and none
+                    // worth leaving behind.
+                    if let targetURL {
+                        Self.removeIfEmpty(targetURL)
+                    }
+                    phase = failure.map(Phase.failed) ?? .selecting
                 }
             }
             changesTask = nil
@@ -367,6 +388,12 @@ final class RestoreModel {
     /// taken, in the user's own date format.
     private nonisolated static func describe(_ snapshot: ResticSnapshot) -> String {
         "\(DifferentialRestore.shortID(of: snapshot)), \(snapshot.time.formatted(date: .abbreviated, time: .shortened))"
+    }
+
+    private static func removeIfEmpty(_ folder: URL) {
+        if (try? FileManager.default.contentsOfDirectory(atPath: folder.path))?.isEmpty == true {
+            try? FileManager.default.removeItem(at: folder)
+        }
     }
 
     /// A new folder for one restore, named for the plan and the minute.

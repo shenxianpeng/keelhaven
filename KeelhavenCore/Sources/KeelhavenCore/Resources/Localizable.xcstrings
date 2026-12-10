@@ -106,6 +106,21 @@
       "localizations" : {
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "Keelhaven 更改" } }
       }
+    },
+    "%@ (same contents, but its permissions or dates changed, or it is a link that now points elsewhere)" : {
+      "localizations" : {
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "%@（内容没变，但权限或日期变了，或者是一个现在指向别处的链接）" } }
+      }
+    },
+    "%@ (incomplete)" : {
+      "localizations" : {
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "%@（未完成）" } }
+      }
+    },
+    "INCOMPLETE: the restore stopped before this snapshot was finished. Some of the added and modified files listed below were not restored." : {
+      "localizations" : {
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "未完成：恢复在这个快照完成之前就停止了。下面列出的新增和修改文件中，有一部分没有恢复。" } }
+      }
     }
   }
 }
