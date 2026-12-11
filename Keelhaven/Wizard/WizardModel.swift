@@ -64,6 +64,8 @@ final class WizardModel {
     var sftpHost = ""
     var sftpPort = "22"
     var sftpPath = ""
+    /// The SFTP key as typed; empty leaves the choice to ssh.
+    var sftpIdentityFile = ""
     var restURL = ""
     var restUsername = ""
     var restPassword = ""
@@ -216,6 +218,7 @@ final class WizardModel {
     var destinationHasConflict: Bool {
         if localDestinationInsideSource { return true }
         if restURLEmbedsCredentials { return true }
+        if destinationType == .sftp, SSHKeyField.problem(with: sftpIdentityFile) != nil { return true }
         if adoptExistingRepository { return false }
         if destinationAlreadyUsed { return true }
         return localDestinationHasRepository
@@ -246,7 +249,8 @@ final class WizardModel {
                 user: sftpUser,
                 host: sftpHost,
                 port: Int(sftpPort) ?? 22,
-                path: sftpPath
+                path: sftpPath,
+                identityFile: SSHKeyField.stored(sftpIdentityFile)
             ))
         case .rest:
             return .rest(RESTConfig(url: restURL, username: restUsername))
@@ -402,6 +406,7 @@ final class WizardModel {
         sftpHost = fresh.sftpHost
         sftpPort = fresh.sftpPort
         sftpPath = fresh.sftpPath
+        sftpIdentityFile = fresh.sftpIdentityFile
         restURL = fresh.restURL
         restUsername = fresh.restUsername
         restPassword = fresh.restPassword
@@ -470,6 +475,7 @@ final class WizardModel {
             sftpHost = config.host
             sftpPort = String(config.port)
             sftpPath = config.path
+            sftpIdentityFile = config.identityFile ?? ""
         case .rest(let config):
             destinationType = .rest
             restURL = config.url

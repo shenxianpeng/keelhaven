@@ -43,6 +43,10 @@ This must sign you in without asking for a password or a passphrase. The
 first time, it asks whether to trust the NAS — answer yes here, because
 Keelhaven cannot answer that question for you.
 
+If the key for this NAS is not one of your default ones (`id_ed25519`,
+`id_rsa` and the like), test it the same way with `ssh -i ~/.ssh/nas_key
+backup@nas.local`, and pick that key in Keelhaven below.
+
 If it does ask for a password, the NAS does not have your key yet:
 
 ```bash
@@ -59,6 +63,7 @@ and choose **SFTP / NAS**.
 | Host | `nas.local`, or its IP address |
 | Port | `22`, unless you changed it |
 | Path on server | the folder for this Mac's backups, such as `/backups/mac` |
+| SSH key | empty to use your default key or ssh-agent, or **Choose…** a key such as `~/.ssh/nas_key` |
 
 Then the encryption password and the schedule, as above.
 

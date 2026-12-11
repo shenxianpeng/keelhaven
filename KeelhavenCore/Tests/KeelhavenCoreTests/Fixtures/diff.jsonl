@@ -1,0 +1,12 @@
+{"message_type":"change","path":"/src/becomes-dir/","modifier":"T"}
+{"message_type":"change","path":"/src/becomes-file","modifier":"T"}
+{"message_type":"change","path":"/src/docs/report.txt","modifier":"M"}
+{"message_type":"change","path":"/src/link","modifier":"+"}
+{"message_type":"change","path":"/src/new folder/","modifier":"+"}
+{"message_type":"change","path":"/src/new folder/nested/","modifier":"+"}
+{"message_type":"change","path":"/src/new folder/nested/n.txt","modifier":"+"}
+{"message_type":"change","path":"/src/old/","modifier":"-"}
+{"message_type":"change","path":"/src/old/inner/","modifier":"-"}
+{"message_type":"change","path":"/src/old/inner/a.txt","modifier":"-"}
+{"message_type":"change","path":"/src/photo [1].jpg","modifier":"+"}
+{"message_type":"statistics","source_snapshot":"0a64f39f","target_snapshot":"854a0dfd","changed_files":1,"added":{"files":2,"dirs":2,"others":1,"data_blobs":4,"tree_blobs":6,"bytes":5445},"removed":{"files":1,"dirs":2,"others":0,"data_blobs":3,"tree_blobs":6,"bytes":4582}}

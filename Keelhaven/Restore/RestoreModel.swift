@@ -4,7 +4,8 @@ import KeelhavenCore
 
 /// Drives the restore window: load a plan's snapshots, then restore a chosen
 /// one — all of it, or the files picked out of it — into a fresh subfolder of
-/// a user-picked destination.
+/// a user-picked destination. Or, with several selected, restore only what
+/// changed from each snapshot to the next (`DifferentialRestore`).
 @MainActor
 @Observable
 final class RestoreModel {
@@ -21,12 +22,31 @@ final class RestoreModel {
         /// `reveal` is what Finder should select: the restored items when
         /// they were picked out, the new folder when it was everything.
         case finished(targetURL: URL, reveal: [URL], filesRestored: Int)
+        /// A differential restore under way. Nil until the first step starts.
+        case restoringChanges(DifferentialRestore.Progress?)
+        case changesFinished(targetURL: URL, steps: [DifferentialRestore.StepResult])
+        /// Stopped or failed part-way, with something on disk to show for it.
+        /// `finished` are whole; `incompleteFolder` is the step that was under
+        /// way, renamed to say so. `failure` is nil for a stop.
+        case changesInterrupted(
+            targetURL: URL,
+            finished: [DifferentialRestore.StepResult],
+            incompleteFolder: URL?,
+            stepCount: Int,
+            failure: String?
+        )
         case failed(String)
     }
 
     var phase: Phase = .loadingSnapshots
     var snapshots: [ResticSnapshot] = []
-    var selectedSnapshotID: ResticSnapshot.ID?
+    var selectedSnapshotIDs: Set<ResticSnapshot.ID> = []
+
+    /// The one snapshot selected, which is what a plain restore and the file
+    /// browser act on. Nil while several are selected.
+    var selectedSnapshotID: ResticSnapshot.ID? {
+        selectedSnapshotIDs.count == 1 ? selectedSnapshotIDs.first : nil
+    }
     /// Snapshots a failed run left behind. restic stores what it could read and
     /// then exits 3, so these are real points in time that are missing files —
     /// the restore window says so instead of presenting them as ordinary ones.
@@ -41,6 +61,18 @@ final class RestoreModel {
     var selectedSnapshot: ResticSnapshot? {
         snapshots.first { $0.id == selectedSnapshotID }
     }
+
+    /// What a differential restore of the selection would walk.
+    var changeSeries: DifferentialRestore.Series {
+        DifferentialRestore.series(in: snapshots, selected: selectedSnapshotIDs)
+    }
+
+    /// True when any snapshot that series walks is one a failed run left.
+    var changeSeriesIsIncomplete: Bool {
+        changeSeries.snapshots.contains { incompleteSnapshotIDs.contains($0.id) }
+    }
+
+    private var changesTask: Task<Void, Never>?
 
     // MARK: - Inside one snapshot
 
@@ -78,7 +110,7 @@ final class RestoreModel {
             )
             // Newest first — the most likely restore point on top.
             snapshots = loaded.sorted { $0.time > $1.time }
-            selectedSnapshotID = snapshots.first?.id
+            selectedSnapshotIDs = Set(snapshots.prefix(1).map(\.id))
             incompleteSnapshotIDs = await appState.incompleteSnapshotIDs(for: plan.id)
             phase = .selecting
         } catch {
@@ -245,18 +277,7 @@ final class RestoreModel {
                 }
                 let credentials = try appState.restoreCredentials(for: plan)
 
-                // Always restore into a fresh, uniquely named subfolder so an
-                // existing file can never be overwritten.
-                let stamp = Date().formatted(
-                    .dateTime.year().month(.twoDigits).day(.twoDigits)
-                        .hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)
-                ).replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: ".")
-                let safeName = plan.name.replacingOccurrences(of: "/", with: "-")
-                let targetURL = parentURL.appendingPathComponent(
-                    "Keelhaven Restore \(safeName) \(stamp)",
-                    isDirectory: true
-                )
-                try FileManager.default.createDirectory(at: targetURL, withIntermediateDirectories: true)
+                let targetURL = try Self.makeFreshFolder(in: parentURL, named: "Keelhaven Restore", for: plan)
 
                 let runner = ResticRunner(binaryURL: binaryURL)
                 let events = runner.restoreStream(
@@ -289,6 +310,115 @@ final class RestoreModel {
                 phase = .failed(errorText(error))
             }
         }
+    }
+
+    /// Restores what changed across the selected range into a new subfolder
+    /// of `parentURL`: one folder per snapshot after the first, each holding
+    /// only what that snapshot added or changed, and a list of every change.
+    func restoreChanges(appState: AppState, plan: BackupPlan, into parentURL: URL) {
+        let series = changeSeries
+        guard series.stepCount > 0 else { return }
+        let incomplete = incompleteSnapshotIDs
+        phase = .restoringChanges(nil)
+        changesTask = Task {
+            var targetURL: URL?
+            do {
+                guard let binaryURL = appState.resticBinaryURL else {
+                    throw ResticError.binaryNotFound
+                }
+                let credentials = try appState.restoreCredentials(for: plan)
+                let folder = try Self.makeFreshFolder(in: parentURL, named: "Keelhaven Changes", for: plan)
+                targetURL = folder
+
+                // The comparing runs away from the main actor: a diff across
+                // a busy week is hundreds of thousands of lines. Only the
+                // progress comes back, every few hundred of them.
+                let steps = try await ResticRunner(binaryURL: binaryURL).restoreChanges(
+                    across: series.snapshots,
+                    into: folder,
+                    destination: plan.destination,
+                    credentials: credentials,
+                    incompleteSnapshotIDs: incomplete,
+                    describe: Self.describe,
+                    progress: { [weak self] progress in
+                        await self?.showChangesProgress(progress)
+                    }
+                )
+                phase = .changesFinished(targetURL: folder, steps: steps)
+            } catch {
+                let interrupted = error as? DifferentialRestore.Interrupted
+                let failure = Task.isCancelled ? nil : errorText(interrupted?.underlying ?? error)
+                let finished = interrupted?.finished ?? []
+                let incompleteFolder = interrupted?.incompleteFolder
+                if let targetURL, !finished.isEmpty || incompleteFolder != nil {
+                    phase = .changesInterrupted(
+                        targetURL: targetURL,
+                        finished: finished,
+                        incompleteFolder: incompleteFolder,
+                        stepCount: series.stepCount,
+                        failure: failure
+                    )
+                } else {
+                    // Nothing came back: no folder to point at, and none
+                    // worth leaving behind.
+                    if let targetURL {
+                        Self.removeIfEmpty(targetURL)
+                    }
+                    phase = failure.map(Phase.failed) ?? .selecting
+                }
+            }
+            changesTask = nil
+        }
+    }
+
+    /// Ends restic where it is. It finishes the file it is writing and lets
+    /// go of the repository.
+    func stopRestoringChanges() {
+        changesTask?.cancel()
+    }
+
+    private func showChangesProgress(_ progress: DifferentialRestore.Progress) {
+        // A report already on its way when the user stopped must not take
+        // the stopped screen back.
+        guard case .restoringChanges = phase, changesTask?.isCancelled == false else { return }
+        phase = .restoringChanges(progress)
+    }
+
+    /// How the list of changes names a snapshot: its short id and when it was
+    /// taken, in the user's own date format.
+    private nonisolated static func describe(_ snapshot: ResticSnapshot) -> String {
+        "\(DifferentialRestore.shortID(of: snapshot)), \(snapshot.time.formatted(date: .abbreviated, time: .shortened))"
+    }
+
+    private static func removeIfEmpty(_ folder: URL) {
+        if (try? FileManager.default.contentsOfDirectory(atPath: folder.path))?.isEmpty == true {
+            try? FileManager.default.removeItem(at: folder)
+        }
+    }
+
+    /// A new folder for one restore, named for the plan and the minute.
+    ///
+    /// Always fresh and uniquely named, so that an existing file can never be
+    /// overwritten.
+    private static func makeFreshFolder(in parentURL: URL, named prefix: String, for plan: BackupPlan) throws -> URL {
+        let stamp = Date().formatted(
+            .dateTime.year().month(.twoDigits).day(.twoDigits)
+                .hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)
+        ).replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: ".")
+        let safeName = plan.name.replacingOccurrences(of: "/", with: "-")
+        let name = "\(prefix) \(safeName) \(stamp)"
+        // Two restores in the same minute would otherwise share a folder.
+        var targetURL = parentURL.appendingPathComponent(name, isDirectory: true)
+        var attempt = 1
+        while FileManager.default.fileExists(atPath: targetURL.path) {
+            attempt += 1
+            targetURL = parentURL.appendingPathComponent("\(name) \(attempt)", isDirectory: true)
+        }
+        // Not `withIntermediateDirectories`, which also succeeds when the
+        // folder is already there: one that appeared in the meantime is an
+        // error rather than a place to write into.
+        try FileManager.default.createDirectory(at: targetURL, withIntermediateDirectories: false)
+        return targetURL
     }
 
     private func errorText(_ error: Error) -> String {

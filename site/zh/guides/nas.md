@@ -35,6 +35,10 @@ ssh backup@nas.local
 这条命令必须不问密码、也不问密钥口令就能登进去。第一次连接时它会问是否
 信任这台 NAS，在这里回答 yes，因为这个问题 Keelhaven 没法替你回答。
 
+如果这台 NAS 用的不是默认名称的密钥（`id_ed25519`、`id_rsa` 之类），
+就用 `ssh -i ~/.ssh/nas_key backup@nas.local` 照样试一下，再在下面的
+Keelhaven 设置里选中这个密钥。
+
 如果它问了密码，说明 NAS 上还没有你的公钥：
 
 ```bash
@@ -50,6 +54,7 @@ ssh-copy-id backup@nas.local
 | 主机 | `nas.local`，或者它的 IP 地址 |
 | 端口 | `22`，除非你改过 |
 | 服务器上的路径 | 放这台 Mac 备份的目录，比如 `/backups/mac` |
+| SSH 密钥 | 留空则用默认密钥或 ssh-agent；也可以点**选取…**选一个密钥，比如 `~/.ssh/nas_key` |
 
 然后同样是加密密码和备份频率。
 
