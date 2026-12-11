@@ -3085,6 +3085,230 @@
           }
         }
       }
+    },
+    "Restore Changes…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复更改…"
+          }
+        }
+      }
+    },
+    "Select two or more snapshots to restore only what changed between them.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择两个或更多快照，只恢复它们之间更改过的内容。"
+          }
+        }
+      }
+    },
+    "%lld changes found so far": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld change found so far"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld changes found so far"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已找到 %lld 处更改"
+          }
+        }
+      }
+    },
+    "Restored the changes from %lld snapshots": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Restored the changes from %lld snapshot"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Restored the changes from %lld snapshots"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已恢复 %lld 个快照中的更改"
+          }
+        }
+      }
+    },
+    "%lld added, %lld modified, %lld deleted. Each snapshot's folder has a list of its changes.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增 %1$lld 项，修改 %2$lld 项，删除 %3$lld 项。每个快照的文件夹里都有一份更改清单。"
+          }
+        }
+      }
+    },
+    "Stopped": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已停止"
+          }
+        }
+      }
+    },
+    "Restore Changes brings back only what changed in each snapshot from %@ to %@, each into its own folder with a list of the changes. The first is only the starting point.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“恢复更改”只恢复从 %1$@ 到 %2$@ 之间每个快照更改过的内容，每个快照各放一个文件夹，并附有更改清单。第一个快照只作为起点。"
+          }
+        }
+      }
+    },
+    "%lld snapshots in this range back up other folders or another Mac, and are left out.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld snapshot in this range backs up other folders or another Mac, and is left out."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld snapshots in this range back up other folders or another Mac, and are left out."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此范围内有 %lld 个快照备份的是其他文件夹或其他 Mac，已略过。"
+          }
+        }
+      }
+    },
+    "Some of these snapshots are incomplete. Files they could not read will show up as deleted, then added again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其中有些快照不完整。它们读不到的文件会先显示为已删除，再显示为重新添加。"
+          }
+        }
+      }
+    },
+    "These snapshots back up different folders or come from different Macs, so there are no changes between them to restore.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些快照备份的是不同的文件夹，或来自不同的 Mac，因此它们之间没有可恢复的更改。"
+          }
+        }
+      }
+    },
+    "Getting ready…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在准备…"
+          }
+        }
+      }
+    },
+    "Snapshot %lld of %lld: finding what changed…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %1$lld 个快照（共 %2$lld 个）：正在查找更改…"
+          }
+        }
+      }
+    },
+    "Snapshot %lld of %lld: restoring what changed…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %1$lld 个快照（共 %2$lld 个）：正在恢复更改…"
+          }
+        }
+      }
+    },
+    "Choose where to put the changes. Keelhaven creates a new folder with one folder inside it for each snapshot — existing files are never touched.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择更改的存放位置。Keelhaven 会新建一个文件夹，并在其中为每个快照各建一个文件夹，绝不会动您现有的文件。"
+          }
+        }
+      }
+    },
+    "The restore did not finish": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复未完成"
+          }
+        }
+      }
+    },
+    "%lld of %lld snapshots were restored completely.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$lld 个快照中有 %1$lld 个已完整恢复。"
+          }
+        }
+      }
+    },
+    "“%@” holds only part of the next snapshot. Its list of changes shows everything that should be there.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”只包含下一个快照的一部分。其中的更改清单列出了应有的全部内容。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

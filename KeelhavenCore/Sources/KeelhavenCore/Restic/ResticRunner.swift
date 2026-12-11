@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Executes restic as a child process.
 ///
@@ -73,10 +74,21 @@ public actor ResticRunner {
         destination: Destination,
         credentials: RepoCredentials
     ) -> AsyncThrowingStream<RestoreProgressEvent, Error> {
+        restoreStream(command, destination: destination, credentials: credentials, exit: nil)
+    }
+
+    /// The same, with `exit` signalled once restic is gone.
+    nonisolated func restoreStream(
+        _ command: ResticCommand,
+        destination: Destination,
+        credentials: RepoCredentials,
+        exit: ProcessExit?
+    ) -> AsyncThrowingStream<RestoreProgressEvent, Error> {
         eventStream(
             command,
             destination: destination,
             credentials: credentials,
+            exit: exit,
             decodeLine: ResticJSON.decodeRestoreEvent(fromLine:)
         )
     }
@@ -102,11 +114,28 @@ public actor ResticRunner {
         )
     }
 
+    /// Runs `restic diff`, yielding one change per differing path, with the
+    /// same lifecycle as the other streams. Streamed because between two
+    /// snapshots far apart that can be hundreds of thousands of lines.
+    public nonisolated func diffStream(
+        _ command: ResticCommand,
+        destination: Destination,
+        credentials: RepoCredentials
+    ) -> AsyncThrowingStream<ResticDiffChange, Error> {
+        eventStream(
+            command,
+            destination: destination,
+            credentials: credentials,
+            decodeLine: ResticJSON.decodeDiffChange(fromLine:)
+        )
+    }
+
     /// Shared subprocess JSON-lines pipeline behind both streams.
     private nonisolated func eventStream<Event: Sendable>(
         _ command: ResticCommand,
         destination: Destination,
         credentials: RepoCredentials,
+        exit: ProcessExit? = nil,
         decodeLine: @escaping @Sendable (String) -> Event?
     ) -> AsyncThrowingStream<Event, Error> {
         let binaryURL = self.binaryURL
@@ -124,12 +153,13 @@ public actor ResticRunner {
 
             // Install the termination bridge before launching so an early exit
             // can never be missed.
-            let exitCodes = Self.exitCodeStream(for: process)
+            let exitCodes = Self.exitCodeStream(for: process, exit: exit)
 
             let worker = Task {
                 do {
                     try process.run()
                 } catch {
+                    exit?.signal()
                     continuation.finish(throwing: ResticError.binaryNotFound)
                     return
                 }
@@ -221,12 +251,61 @@ public actor ResticRunner {
     /// Bridges `Process`'s termination handler into an `AsyncStream` so the
     /// exit status can be awaited alongside output collection. Must be
     /// installed before `run()` so an early exit is never missed.
-    private static func exitCodeStream(for process: Process) -> AsyncStream<Int32> {
+    private static func exitCodeStream(for process: Process, exit: ProcessExit? = nil) -> AsyncStream<Int32> {
         AsyncStream { continuation in
             process.terminationHandler = { finished in
+                exit?.signal()
                 continuation.yield(finished.terminationStatus)
                 continuation.finish()
             }
         }
+    }
+}
+
+/// Says when a restic process is gone.
+///
+/// A cancelled stream ends at once, but restic, sent SIGINT, goes on to finish
+/// the file it is writing. Anyone about to move what restic writes into waits
+/// for this first: restic opens its files by path, so a folder renamed under
+/// it would come back at the old name.
+final class ProcessExit: Sendable {
+    private struct State {
+        var exited = false
+        var waiting: [CheckedContinuation<Void, Never>] = []
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
+    func signal() {
+        let waiting = state.withLock { state in
+            state.exited = true
+            defer { state.waiting = [] }
+            return state.waiting
+        }
+        for continuation in waiting {
+            continuation.resume()
+        }
+    }
+
+    /// Returns once the process is gone, or after `limit` whatever happens.
+    /// Works in a cancelled task too, which is where it is needed: a stop
+    /// is what leaves restic running after its stream has ended.
+    func wait(atMost limit: Duration = .seconds(10)) async {
+        // Not `Task.sleep` in this task: a cancelled task does not sleep.
+        let timer = Task.detached { [self] in
+            try? await Task.sleep(for: limit)
+            signal()
+        }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let resumeNow = state.withLock { state in
+                if state.exited { return true }
+                state.waiting.append(continuation)
+                return false
+            }
+            if resumeNow {
+                continuation.resume()
+            }
+        }
+        timer.cancel()
     }
 }

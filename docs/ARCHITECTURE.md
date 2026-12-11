@@ -70,6 +70,8 @@ the only exit, and the catch-up at launch then re-entered the same run.
 | The restore browser gives the table rows only for folders that are open | SwiftUI's `Table` walks every row it is handed on every change, shown or not: with a 40 000-file snapshot built out in full, opening one folder froze the window for 0.4 s. A closed folder contributes one stand-in child, enough to draw its triangle | A hand-flattened row list, if a single folder with tens of thousands of direct children needs to open smoothly |
 | A selective restore passes each path to `--include` escaped (`ResticCommand.literalPattern`) | `--include` is a glob: unescaped, `photo[1].jpg` restored `photo1.jpg` instead and a folder named `[2024] Taxes` restored nothing (restic 0.19.1) | — |
 | An SFTP plan can name its key (`SFTPConfig.identityFile`), passed as `-o sftp.args="-i …" "-o" "IdentitiesOnly=yes"` ahead of every command (`Destination.resticOptions`) | restic's default `ssh` command offers only the agent, `~/.ssh/config` and the default key names, so a key with any other name was unreachable without editing ssh config. `IdentitiesOnly` keeps agent keys from using up the server's `MaxAuthTries` first. The value goes through restic's CSV reading and then its shell-style word splitting, which has no escape inside quotes, so a path with a quote, a line break or a trailing backslash is refused in the editor | — |
+| A differential restore (several snapshots selected → Restore Changes…) is `restic diff --metadata` between each pair of neighbours, then `restore --include-file` of what was added or changed, into one folder per snapshot with a list of the changes (`DifferentialRestore`) | restic already knows what changed and how to restore a subset; the app only joins the two. Deletions go in the list because no restore can bring them back. `--metadata` because without it a symlink pointed somewhere else is not reported at all; it also reports permission and date changes as `U`, which are restored too, except a folder's own. A step that does not finish, stopped or failed, is renamed `… (incomplete)` with a list that says so, once restic has exited, since restic writes by path and would bring the old name back. The range is narrowed to the newest selected snapshot's host and folders, since diffing two plans sharing a repository would list every file of both | A browsable diff in the window, built on the same `SnapshotChanges` |
+| The changed paths go to restic as an include file, escaped for its rules (`RestoreIncludeList`), in batches of 5 000 | A list of changes outgrows a command line. Each line is trimmed and `$`-expanded before it is matched: unescaped, `Icon\r` (every custom folder icon) restored `Icon` and `$HOME.txt` restored nothing (restic 0.19.1). restic checks each entry against each pattern, so one list costs its square: 40 000 paths took 33 s as one list and 16 s as eight | Larger batches if restic's matcher stops being linear in the patterns |
 | Retention only ever considers snapshots tagged `keelhaven` (`forget --prune --tag keelhaven`) | A plan can be connected to a repository that already holds another machine's or the command line's snapshots, and an unfiltered `forget` applies its policy to all of them. Every backup has carried the tag since 0.1.0, so narrowing to it stranded nothing | The tag is the app's, not the plan's: plans (or Macs) sharing one repository still share one policy. A per-plan tag would separate them, and needs a way to adopt the snapshots written before it existed |
 | Retention as three presets (`off`/`year`/`month`), `forget --prune` riding the backup tail weekly | A choice a person can read instead of five keep-count fields; off (never delete) is the default; output isn't parsed — the exit code decides, like `check` | Custom keep counts can become a parameterized case alongside the presets |
 
@@ -139,15 +141,17 @@ exercises the real binary end-to-end when it's installed.
 
 ## Not yet built (deliberately)
 
-Snapshot diff, deleting a single snapshot, searching across snapshots and
-mounting one (restore is shipped: plan actions → Restore… lists snapshots, and
-either restores one whole or opens it to pick files out — always into a fresh
-subfolder), custom retention keep counts (preset retention shipped: Edit Plan →
-Retention), restic's other native backends (Azure, Google Cloud Storage,
-Swift, B2 — B2 and most S3-compatible providers already work through the S3
-destination), rest-server beyond its default mode (`--private-repos`,
-`--append-only`, self-signed/custom-CA TLS — public CA-signed HTTPS works),
-launchd scheduling, sandboxing.
+A diff view in the window, deleting a single snapshot, searching across
+snapshots and mounting one (restore is shipped: plan actions → Restore… lists
+snapshots, and either restores one whole or opens it to pick files out — always
+into a fresh subfolder — or, with several selected, restores only what changed
+from each to the next, with the list of changes written beside the files),
+custom retention keep counts (preset retention shipped: Edit Plan → Retention),
+restic's other native backends (Azure, Google Cloud Storage, Swift, B2 — B2 and
+most S3-compatible providers already work through the S3 destination),
+rest-server beyond its default mode (`--private-repos`, `--append-only`,
+self-signed/custom-CA TLS — public CA-signed HTTPS works), launchd scheduling,
+sandboxing.
 
 Agreed but not built yet — both proposed in #99, each waiting on its own PR;
 move them out of this section once they land:

@@ -70,6 +70,21 @@ public enum ResticCommand: Equatable, Sendable {
     /// Pass the paths as they are. restic reads `--include` as a pattern, so
     /// they are escaped on the way out — see `literalPattern`.
     case restore(snapshotID: String, target: String, includes: [String])
+    /// Restores the paths a list names — for lists far longer than a command
+    /// line should carry, which is what a differential restore produces.
+    ///
+    /// `includeFile` holds the patterns `RestoreIncludeList` wrote, already
+    /// escaped for that file's rules. `includes` are the few paths no line of
+    /// that file can name (a newline in the name), passed as `restore`'s are
+    /// — raw, escaped on the way out. At least one of the two must be
+    /// non-empty, or restic would restore the whole snapshot.
+    case restoreListed(snapshotID: String, target: String, includeFile: String?, includes: [String])
+    /// What changed from one snapshot to the next, one JSON line per path
+    /// (`SnapshotChanges`). With `--metadata`: without it restic reports
+    /// nothing at all for a symlink whose target changed, since a link has
+    /// no contents to compare. The flag also reports changed permissions
+    /// and dates, as `U`.
+    case diff(from: String, to: String)
     /// Clears stale locks so retention passes can run again.
     ///
     /// Deliberately without `--remove-all`. Verified against restic 0.19.1:
@@ -114,6 +129,12 @@ public enum ResticCommand: Equatable, Sendable {
         case .restore(let snapshotID, let target, let includes):
             return ["restore", snapshotID, "--target", target, "--json"]
                 + includes.flatMap { ["--include", Self.literalPattern($0)] }
+        case .restoreListed(let snapshotID, let target, let includeFile, let includes):
+            return ["restore", snapshotID, "--target", target, "--json"]
+                + (includeFile.map { ["--include-file", $0] } ?? [])
+                + includes.flatMap { ["--include", Self.literalPattern($0)] }
+        case .diff(let from, let to):
+            return ["diff", from, to, "--metadata", "--json"]
         case .unlock:
             return ["unlock"]
         }
