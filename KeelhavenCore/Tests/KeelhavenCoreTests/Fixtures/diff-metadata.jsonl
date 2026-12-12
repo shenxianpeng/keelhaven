@@ -1,0 +1,8 @@
+{"message_type":"change","path":"/src/","modifier":"U"}
+{"message_type":"change","path":"/src/b.txt","modifier":"U"}
+{"message_type":"change","path":"/src/dir/","modifier":"U"}
+{"message_type":"change","path":"/src/dir/x.txt","modifier":"U"}
+{"message_type":"change","path":"/src/edited.txt","modifier":"M"}
+{"message_type":"change","path":"/src/link","modifier":"U"}
+{"message_type":"change","path":"/src/new.txt","modifier":"+"}
+{"message_type":"statistics","source_snapshot":"6d20ca2da9b3a0730ac3ba41ea9711424d4666e19f213316c3be34dc6d806c2d","target_snapshot":"4b951aeda5b45fd7a256f2813f0b413565acd2bb6abeb0cb8b896003708a59a1","changed_files":1,"added":{"files":1,"dirs":0,"others":0,"data_blobs":2,"tree_blobs":3,"bytes":3566},"removed":{"files":0,"dirs":0,"others":0,"data_blobs":1,"tree_blobs":3,"bytes":3133}}

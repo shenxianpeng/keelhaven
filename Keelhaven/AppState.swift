@@ -203,7 +203,8 @@ final class AppState {
         checkCadence: CheckCadence,
         retention: RetentionPolicy,
         performance: PerformanceOptions,
-        backupOptions: BackupOptions
+        backupOptions: BackupOptions,
+        sftpIdentityFile: String?
     ) {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty, !sourcePaths.isEmpty,
@@ -216,6 +217,10 @@ final class AppState {
         plans[index].retention = retention
         plans[index].performance = performance
         plans[index].backupOptions = backupOptions
+        if case .sftp(var config) = plans[index].destination {
+            config.identityFile = sftpIdentityFile
+            plans[index].destination = .sftp(config)
+        }
         Task {
             try? await planStore.save(plans)
         }

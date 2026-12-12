@@ -61,7 +61,7 @@ struct RestoreWindowView: View {
                     Text("Choose a point in time. Files are restored into a new folder — nothing is overwritten.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
-                    Table(model.snapshots, selection: $model.selectedSnapshotID) {
+                    Table(model.snapshots, selection: $model.selectedSnapshotIDs) {
                         TableColumn("Date") { snapshot in
                             Text(snapshot.time.formatted(date: .abbreviated, time: .shortened))
                         }
@@ -90,20 +90,32 @@ struct RestoreWindowView: View {
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
                     }
+                    if model.selectedSnapshotIDs.count > 1 {
+                        changesCaption
+                    }
                     // Everything is the default and stays one click away.
                     // Picking files out is the other road, off to the side,
-                    // for whoever came for one document.
+                    // for whoever came for one document. With several
+                    // snapshots selected, only the changes between them can
+                    // be restored, and that becomes the default instead.
+                    let choosingChanges = model.selectedSnapshotIDs.count > 1
                     HStack {
                         Button("Choose Files…") {
                             model.browseSelectedSnapshot(appState: appState, plan: plan)
                         }
                         .disabled(model.selectedSnapshotID == nil)
+                        Button("Restore Changes…") {
+                            pickTargetAndRestoreChanges(plan: plan)
+                        }
+                        .keyboardShortcut(choosingChanges ? .defaultAction : nil)
+                        .disabled(model.changeSeries.stepCount == 0)
+                        .help(String(localized: "Select two or more snapshots to restore only what changed between them."))
                         Spacer()
                         Button("Cancel") { dismiss() }
                         Button("Restore To…") {
                             pickTargetAndRestore(plan: plan)
                         }
-                        .keyboardShortcut(.defaultAction)
+                        .keyboardShortcut(choosingChanges ? nil : .defaultAction)
                         .disabled(model.selectedSnapshotID == nil)
                     }
                 }
@@ -168,6 +180,113 @@ struct RestoreWindowView: View {
                         .keyboardShortcut(.defaultAction)
                 }
 
+            case .restoringChanges(let progress):
+                Spacer()
+                VStack(alignment: .leading, spacing: 6) {
+                    ProgressView(value: progress?.fraction ?? 0) {
+                        Text(changesProgressTitle(progress))
+                    }
+                    if let progress, case .comparing(let changesFound) = progress.stage, changesFound > 0 {
+                        Text("\(changesFound) changes found so far")
+                            .font(.callout)
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+                HStack {
+                    Spacer()
+                    Button("Stop") { model.stopRestoringChanges() }
+                }
+
+            case .changesFinished(let targetURL, let steps):
+                Spacer()
+                HStack {
+                    Spacer()
+                    VStack(spacing: 8) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 36))
+                            .foregroundStyle(.green)
+                        Text("Restored the changes from \(steps.count) snapshots")
+                            .font(.headline)
+                        Text("\(steps.reduce(0) { $0 + $1.added }) added, \(steps.reduce(0) { $0 + $1.modified }) modified, \(steps.reduce(0) { $0 + $1.removed }) deleted. Each snapshot's folder has a list of its changes.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(targetURL.path)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    Spacer()
+                }
+                Spacer()
+                HStack {
+                    Spacer()
+                    Button("Show in Finder") {
+                        NSWorkspace.shared.activateFileViewerSelecting([targetURL])
+                    }
+                    Button("Done") { dismiss() }
+                        .keyboardShortcut(.defaultAction)
+                }
+
+            case .changesInterrupted(let targetURL, let finished, let incompleteFolder, let stepCount, let failure):
+                Spacer()
+                HStack {
+                    Spacer()
+                    VStack(spacing: 8) {
+                        if let failure {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.system(size: 36))
+                                .foregroundStyle(.orange)
+                            Text("The restore did not finish")
+                                .font(.headline)
+                            Text(failure)
+                                .font(.callout)
+                                .foregroundStyle(.red)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            Image(systemName: "stop.circle")
+                                .font(.system(size: 36))
+                                .foregroundStyle(.secondary)
+                            Text("Stopped")
+                                .font(.headline)
+                        }
+                        Text("\(finished.count) of \(stepCount) snapshots were restored completely.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                        if let incompleteFolder {
+                            Text("“\(incompleteFolder.lastPathComponent)” holds only part of the next snapshot. Its list of changes shows everything that should be there.")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Text(targetURL.path)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    Spacer()
+                }
+                Spacer()
+                HStack {
+                    Spacer()
+                    Button("Show in Finder") {
+                        // The folders themselves, selected inside the one
+                        // that holds them. There is always at least one.
+                        NSWorkspace.shared.activateFileViewerSelecting(
+                            finished.map(\.folder) + [incompleteFolder].compactMap { $0 }
+                        )
+                    }
+                    Button("Done") { dismiss() }
+                        .keyboardShortcut(.defaultAction)
+                }
+
             case .failed(let message):
                 Spacer()
                 Label(message, systemImage: "exclamationmark.triangle")
@@ -178,6 +297,46 @@ struct RestoreWindowView: View {
                     Button("Close") { dismiss() }
                 }
             }
+        }
+    }
+
+    /// What restoring the changes of the selected snapshots would do — said
+    /// before the button, because it is not what "restore" usually means.
+    @ViewBuilder
+    private var changesCaption: some View {
+        let series = model.changeSeries
+        VStack(alignment: .leading, spacing: 4) {
+            if let first = series.snapshots.first, let last = series.snapshots.last, series.stepCount > 0 {
+                Text("Restore Changes brings back only what changed in each snapshot from \(first.time.formatted(date: .abbreviated, time: .shortened)) to \(last.time.formatted(date: .abbreviated, time: .shortened)), each into its own folder with a list of the changes. The first is only the starting point.")
+                    .foregroundStyle(.secondary)
+                if series.skippedCount > 0 {
+                    Text("\(series.skippedCount) snapshots in this range back up other folders or another Mac, and are left out.")
+                        .foregroundStyle(.secondary)
+                }
+                if model.changeSeriesIsIncomplete {
+                    Label(
+                        "Some of these snapshots are incomplete. Files they could not read will show up as deleted, then added again.",
+                        systemImage: "exclamationmark.triangle.fill"
+                    )
+                    .foregroundStyle(.orange)
+                }
+            } else {
+                Text("These snapshots back up different folders or come from different Macs, so there are no changes between them to restore.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .font(.callout)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func changesProgressTitle(_ progress: DifferentialRestore.Progress?) -> String {
+        guard let progress else { return String(localized: "Getting ready…") }
+        let step = progress.step + 1
+        switch progress.stage {
+        case .comparing:
+            return String(localized: "Snapshot \(step) of \(progress.stepCount): finding what changed…")
+        case .restoring:
+            return String(localized: "Snapshot \(step) of \(progress.stepCount): restoring what changed…")
         }
     }
 
@@ -256,5 +415,18 @@ struct RestoreWindowView: View {
         NSApp.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK, let parentURL = panel.urls.first else { return }
         model.restore(appState: appState, plan: plan, into: parentURL, only: nodes)
+    }
+
+    private func pickTargetAndRestoreChanges(plan: BackupPlan) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = String(localized: "Restore Here")
+        panel.message = String(localized: "Choose where to put the changes. Keelhaven creates a new folder with one folder inside it for each snapshot — existing files are never touched.")
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let parentURL = panel.urls.first else { return }
+        model.restoreChanges(appState: appState, plan: plan, into: parentURL)
     }
 }

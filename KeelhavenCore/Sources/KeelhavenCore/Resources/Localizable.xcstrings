@@ -56,6 +56,71 @@
       "localizations" : {
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "钥匙串中保存的该计划密码已无法读取。请删除此计划后重新创建。" } }
       }
+    },
+    "Changes in snapshot %@" : {
+      "localizations" : {
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "快照 %@ 中的更改" } }
+      }
+    },
+    "since snapshot %@" : {
+      "localizations" : {
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "相对于快照 %@" } }
+      }
+    },
+    "One of these two snapshots is incomplete: some files could not be read when it was made. Files missing from it show up below as deleted, or as added again in the next one." : {
+      "localizations" : {
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "这两个快照中有一个不完整：创建时有文件读不到。其中缺少的文件会在下方显示为已删除，或在下一个快照中显示为重新添加。" } }
+      }
+    },
+    "Nothing changed." : {
+      "localizations" : {
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "没有任何更改。" } }
+      }
+    },
+    "Added (%lld)" : {
+      "localizations" : {
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "新增（%lld）" } }
+      }
+    },
+    "Modified (%lld)" : {
+      "localizations" : {
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "修改（%lld）" } }
+      }
+    },
+    "Deleted (%lld). Not restored: they are not in this snapshot." : {
+      "localizations" : {
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "删除（%lld）。未恢复：这个快照里已经没有这些项目。" } }
+      }
+    },
+    "%@ (changed between file and folder)" : {
+      "localizations" : {
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "%@（在文件和文件夹之间转换）" } }
+      }
+    },
+    "%@ (contents changed but its dates and size did not, which can mean disk corruption)" : {
+      "localizations" : {
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "%@（内容变了，但日期和大小没变，可能意味着磁盘损坏）" } }
+      }
+    },
+    "Keelhaven changes" : {
+      "localizations" : {
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "Keelhaven 更改" } }
+      }
+    },
+    "%@ (same contents, but its permissions or dates changed, or it is a link that now points elsewhere)" : {
+      "localizations" : {
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "%@（内容没变，但权限或日期变了，或者是一个现在指向别处的链接）" } }
+      }
+    },
+    "%@ (incomplete)" : {
+      "localizations" : {
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "%@（未完成）" } }
+      }
+    },
+    "INCOMPLETE: the restore stopped before this snapshot was finished. Some of the added and modified files listed below were not restored." : {
+      "localizations" : {
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "未完成：恢复在这个快照完成之前就停止了。下面列出的新增和修改文件中，有一部分没有恢复。" } }
+      }
     }
   }
 }

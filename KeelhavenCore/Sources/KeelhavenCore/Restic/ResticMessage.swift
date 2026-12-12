@@ -272,6 +272,31 @@ public enum ResticLsEvent: Sendable {
     case node(ResticLsNode)
 }
 
+/// One `message_type: "change"` line from `restic diff --json`: a path that
+/// differs between the two snapshots, and how.
+///
+/// Captured from restic 0.19.1 (`Fixtures/diff.jsonl`):
+///
+///     {"message_type":"change","path":"/…/docs/report.txt","modifier":"M"}
+///
+/// The path is absolute as stored in the snapshot, like `ls` reports it, but
+/// a folder's ends in `/`. What the modifiers mean is `SnapshotChanges`'s
+/// business. The run ends with a `statistics` line, which nothing reads.
+public struct ResticDiffChange: Decodable, Sendable, Equatable {
+    public let path: String
+    public let modifier: String
+
+    public init(path: String, modifier: String) {
+        self.path = path
+        self.modifier = modifier
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case path
+        case modifier
+    }
+}
+
 /// A decoded event from the `restic backup --json` stream.
 public enum BackupProgressEvent: Sendable {
     case status(BackupStatusMessage)
@@ -373,5 +398,15 @@ public enum ResticJSON {
         default:
             return nil
         }
+    }
+
+    /// Decode one line of the `restic diff --json` stream. Returns nil for
+    /// lines that are not changes, the closing `statistics` among them.
+    public static func decodeDiffChange(fromLine line: String) -> ResticDiffChange? {
+        guard let data = line.data(using: .utf8),
+              let envelope = try? decoder.decode(ResticMessageEnvelope.self, from: data),
+              envelope.messageType == "change"
+        else { return nil }
+        return try? decoder.decode(ResticDiffChange.self, from: data)
     }
 }

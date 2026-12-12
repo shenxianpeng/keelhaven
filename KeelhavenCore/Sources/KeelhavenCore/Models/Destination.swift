@@ -22,6 +22,16 @@ public enum Destination: Codable, Hashable, Sendable {
         }
     }
 
+    /// Global restic options this destination needs on every command, ahead
+    /// of the subcommand. Only an SFTP destination with a chosen key has
+    /// any (`SFTPConfig.resticOptions`).
+    public var resticOptions: [String] {
+        if case .sftp(let config) = self {
+            return config.resticOptions
+        }
+        return []
+    }
+
     /// Short human-readable label for UI display.
     public var displayName: String {
         switch self {
@@ -97,19 +107,106 @@ public struct S3Config: Codable, Hashable, Sendable {
     }
 }
 
-/// SFTP/NAS destination. v1 relies on the user's ~/.ssh keys or agent for auth.
+/// SFTP/NAS destination. Authenticates the way `ssh` on its own would — the
+/// agent, `~/.ssh/config` and the default key names — unless `identityFile`
+/// names a key.
 public struct SFTPConfig: Codable, Hashable, Sendable {
     public var user: String
     public var host: String
     public var port: Int
     /// Path on the remote host. Absolute paths must start with "/".
     public var path: String
+    /// The private key to log in with, absolute. Nil (or empty) leaves the
+    /// choice to ssh, which tries only the agent, `IdentityFile` lines in
+    /// `~/.ssh/config` and the default names (`id_ed25519`, `id_rsa`, …) —
+    /// never every key in `~/.ssh`. Optional in the file, so plans saved
+    /// before it existed decode unchanged.
+    public var identityFile: String?
 
-    public init(user: String, host: String, port: Int = 22, path: String) {
+    public init(user: String, host: String, port: Int = 22, path: String, identityFile: String? = nil) {
         self.user = user
         self.host = host
         self.port = port
         self.path = path
+        self.identityFile = identityFile
+    }
+
+    /// The key, when one is set.
+    var chosenIdentityFile: String? {
+        guard let identityFile, !identityFile.isEmpty else { return nil }
+        return identityFile
+    }
+
+    /// What ssh is given on top of host, port and user: the key, and
+    /// `IdentitiesOnly` so that it is the only one offered. Without that ssh
+    /// offers every agent key first, and a server that allows few attempts
+    /// (`MaxAuthTries`, 6 by default) can turn the connection away before
+    /// the chosen key's turn comes. The agent still serves this key's
+    /// passphrase if it holds it.
+    public var sshArguments: [String] {
+        guard let identityFile = chosenIdentityFile else { return [] }
+        return ["-i", identityFile, "-o", "IdentitiesOnly=yes"]
+    }
+
+    /// The global restic options that pass `sshArguments` on: restic's own
+    /// `ssh` command line takes extra words through `-o sftp.args=…`
+    /// (restic 0.19.1, `internal/backend/sftp`).
+    ///
+    /// Empty when there is nothing to add, or when the key's path cannot be
+    /// written into that option (`IdentityFileProblem.unquotable`). The
+    /// editors refuse such a path, so only a hand-edited plan can get here,
+    /// and ssh then simply runs without the key.
+    public var resticOptions: [String] {
+        guard !sshArguments.isEmpty, let value = Self.quotedOption("sftp.args", words: sshArguments) else { return [] }
+        return ["-o", value]
+    }
+
+    /// `name=` followed by `words`, quoted for the two layers restic puts an
+    /// `-o` value through. Both were checked against restic 0.19.1:
+    ///
+    /// - The value is read as CSV first, so it is wrapped in double quotes,
+    ///   with each quote inside it doubled.
+    /// - The words are then split the way a shell would, honouring double
+    ///   quotes. There is no escape inside them: `\"` keeps the backslash and
+    ///   does not end the quote. So a word may not hold a quote, may not end
+    ///   in a backslash, and may not hold a line break.
+    ///
+    /// Nil when a word breaks one of those rules.
+    static func quotedOption(_ name: String, words: [String]) -> String? {
+        guard words.allSatisfy(isQuotable) else { return nil }
+        let joined = words.map { "\"\($0)\"" }.joined(separator: " ")
+        return "\"" + "\(name)=\(joined)".replacingOccurrences(of: "\"", with: "\"\"") + "\""
+    }
+
+    static func isQuotable(_ word: String) -> Bool {
+        !word.contains("\"") && !word.contains("\n") && !word.contains("\r") && !word.hasSuffix("\\")
+    }
+
+    /// Why a key path would not work, for the editors to say before saving.
+    public enum IdentityFileProblem: Equatable, Sendable {
+        /// Not a full path: ssh would look for it relative to wherever
+        /// restic happens to start.
+        case notAbsolute
+        /// Nothing there.
+        case missing
+        /// The public half. ssh needs the private key, the file without
+        /// `.pub`.
+        case publicKey
+        /// Holds a character that cannot be passed through to ssh (see
+        /// `quotedOption`).
+        case unquotable
+    }
+
+    /// Checks a key path as typed or picked. Nil for an empty path, which
+    /// means "no particular key" and is always fine.
+    public static func problem(withIdentityFile path: String, fileManager: FileManager = .default) -> IdentityFileProblem? {
+        guard !path.isEmpty else { return nil }
+        guard isQuotable(path) else { return .unquotable }
+        guard path.hasPrefix("/") else { return .notAbsolute }
+        guard !path.hasSuffix(".pub") else { return .publicKey }
+        var isDirectory: ObjCBool = false
+        guard fileManager.fileExists(atPath: path, isDirectory: &isDirectory), !isDirectory.boolValue else { return .missing }
+        return nil
     }
 
     public var repositoryLocation: String {

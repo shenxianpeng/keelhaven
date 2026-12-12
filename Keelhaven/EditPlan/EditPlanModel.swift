@@ -14,16 +14,32 @@ final class EditPlanModel {
     var dailyTime = Schedule.defaultDailyTime
     var weekday = Calendar.current.firstWeekday
     var options = PlanOptionsDraft()
+    /// The SFTP key as typed. Only meaningful for an SFTP plan.
+    var sftpIdentityFile = ""
+    private var isSFTP = false
 
     func load(from plan: BackupPlan) {
         name = plan.name
         sourcePaths = plan.sourcePaths
         (scheduleKind, dailyTime, weekday) = plan.schedule.editorComponents
         options.load(from: plan)
+        if case .sftp(let config) = plan.destination {
+            isSFTP = true
+            sftpIdentityFile = config.identityFile ?? ""
+        } else {
+            isSFTP = false
+            sftpIdentityFile = ""
+        }
     }
 
     var isValid: Bool {
         !name.trimmingCharacters(in: .whitespaces).isEmpty && !sourcePaths.isEmpty
+            && !(isSFTP && SSHKeyField.problem(with: sftpIdentityFile) != nil)
+    }
+
+    /// What Save writes: nil for "no particular key".
+    var builtIdentityFile: String? {
+        SSHKeyField.stored(sftpIdentityFile)
     }
 
     func builtSchedule() -> Schedule {
