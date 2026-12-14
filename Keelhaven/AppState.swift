@@ -497,6 +497,16 @@ final class AppState {
             ))
             runStates[plan.id] = stateBefore
             // Success is silent — the plan row's "Verified" line is enough.
+        } catch let error as ResticError where error.isRepositoryLocked {
+            // `check` needs an exclusive lock, so another program using the
+            // repository stops it before it looks at anything. Not a failed
+            // verification: the row says what happened, the last real result
+            // stands, and the next backup tries again.
+            if let index = plans.firstIndex(where: { $0.id == plan.id }) {
+                plans[index].checkLockMessage = error.localizedDescription
+            }
+            try? await planStore.save(plans)
+            runStates[plan.id] = stateBefore
         } catch {
             let message = (error as? ResticError)?.localizedDescription ?? error.localizedDescription
             await finishCheck(plan, record: CheckRunRecord(
@@ -516,6 +526,7 @@ final class AppState {
     private func finishCheck(_ plan: BackupPlan, record: CheckRunRecord) async {
         if let index = plans.firstIndex(where: { $0.id == plan.id }) {
             plans[index].lastCheck = record
+            plans[index].checkLockMessage = nil
         }
         try? await planStore.save(plans)
     }
@@ -593,8 +604,8 @@ final class AppState {
     /// until the other backup finishes, which is the correct outcome.
     ///
     /// The backup follows because clearing a lock is never the goal in
-    /// itself; it also re-runs the retention pass, which is what the lock was
-    /// really holding up.
+    /// itself; the check or retention pass the lock was really holding up is
+    /// due again on its tail (`CheckPolicy`, `PrunePolicy`).
     func unlockRepository(_ plan: BackupPlan) {
         guard !isResticBusy else { return }
         guard let binaryURL = resticBinaryURL else {
@@ -666,12 +677,15 @@ final class AppState {
             //
             // A lock is the exception, and the reason `blockedByLock` exists.
             // `forget --prune` needs an exclusive lock, so one stale lock
-            // blocks it every week from here on while backups keep succeeding
-            // — a plan that looks healthy and quietly never reclaims a byte.
-            // The row surfaces that one and offers the unlock; retrying on a
-            // weekly timer would never have cleared it.
+            // blocks it every time while backups keep succeeding — a plan
+            // that looks healthy and quietly never reclaims a byte. The row
+            // surfaces that one and offers the unlock, and the pass is due
+            // again at the next backup. Only the first one notifies: hourly
+            // backups would repeat it all day.
             runStates[plan.id] = stateBefore
-            await NotificationService.postPruneFailed(planName: plan.name, message: message)
+            if !(blockedByLock && plan.lastPrune?.blockedByLock == true) {
+                await NotificationService.postPruneFailed(planName: plan.name, message: message)
+            }
         }
     }
 
