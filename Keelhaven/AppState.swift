@@ -64,8 +64,11 @@ final class AppState {
     /// has something to cancel. Entries live exactly as long as the run.
     @ObservationIgnored private var backupTasks: [UUID: Task<Void, Never>] = [:]
 
-    init() {
+    /// Tests pass `false`: bootstrapping loads the plans of whoever runs them
+    /// and starts every backup that is due.
+    init(bootstraps: Bool = true) {
         resticBinaryURL = ResticLocator.locate()
+        guard bootstraps else { return }
         Task {
             await self.bootstrap()
         }

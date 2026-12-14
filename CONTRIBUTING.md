@@ -12,6 +12,7 @@ Common tasks are wrapped in a thin Makefile — run `make` to list them:
 git clone git@github.com:shenxianpeng/keelhaven.git && cd keelhaven
 make bootstrap   # brew install restic xcodegen gh
 make test        # KeelhavenCore tests, incl. the real-restic integration suite
+make test-app    # the app's own tests: the menu bar panel's height
 make build       # vendor restic + xcodegen generate + Release xcodebuild
 make install     # build from source and install to /Applications
 make update      # install the latest CI build instead (no local build)
@@ -145,6 +146,7 @@ site FAQ walk through it.
 | `KeelhavenCore/` | SwiftPM package: restic process runner, JSON parsing, models, persistence, schedule math. UI-free and fully unit-tested. |
 | `KeelhavenCore/Tests/…/Fixtures/` | Unmodified `restic --json` output captured from restic 0.19.1 — parsers are written against real data, not docs. |
 | `Keelhaven/` | SwiftUI app: menu bar, wizard, services (scheduler, notifications, login item, Keychain wiring). |
+| `KeelhavenTests/` | Tests for the app's views that need a real window. They never launch Keelhaven, so your own plans are not touched. |
 | `project.yml` | XcodeGen spec — the `.xcodeproj` is generated, never committed. |
 | `design/` | Icon and brand kit. `icon.mjs` holds the geometry; `build.mjs` renders the asset catalog, `.icns` and favicons. See `design/README.md`. |
 | `site/` | Public website + docs (VitePress). Built and published to this repo's `gh-pages` branch by `.github/workflows/website.yml`, served at [keelhaven.app](https://keelhaven.app). See `docs/WEBSITE.md`. |
