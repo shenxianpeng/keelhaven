@@ -86,3 +86,31 @@ targets:
           fi
           /usr/libexec/PlistBuddy -c "Delete :GitCommit" "$INFO" 2>/dev/null || true
           /usr/libexec/PlistBuddy -c "Add :GitCommit string $COMMIT" "$INFO"
+  # Tests for the app's own views. Compiles the app's sources into the bundle
+  # and has no host app on purpose: a host would launch Keelhaven itself, which
+  # loads the real plans on this Mac and runs the backups that are due.
+  KeelhavenTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Keelhaven
+        excludes: [Info.plist]
+      - KeelhavenTests
+    dependencies:
+      - package: KeelhavenCore
+    settings:
+      base:
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+schemes:
+  Keelhaven:
+    build:
+      targets:
+        Keelhaven: all
+  KeelhavenTests:
+    build:
+      targets:
+        KeelhavenTests: [test]
+    test:
+      targets: [KeelhavenTests]

@@ -3,7 +3,7 @@
 
 .DEFAULT_GOAL := help
 
-.PHONY: help bootstrap test bench-remote restic build dmg release install update dev-site deploy-site metrics clean
+.PHONY: help bootstrap test test-app bench-remote restic build dmg release install update dev-site deploy-site metrics clean
 
 help: ## List available targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-12s %s\n", $$1, $$2}'
@@ -13,6 +13,12 @@ bootstrap: ## Install development dependencies via Homebrew
 
 test: ## Run KeelhavenCore tests (incl. the real-restic integration suite)
 	swift test --package-path KeelhavenCore
+
+# Needs restic only because XcodeGen refuses a project with missing files.
+test-app: restic ## Run the app's own tests (menu bar panel); never launches Keelhaven
+	xcodegen generate
+	xcodebuild test -project Keelhaven.xcodeproj -scheme KeelhavenTests \
+		-derivedDataPath build CODE_SIGNING_ALLOWED=NO
 
 bench-remote: ## Measure restic ls latency against S3/SFTP at injected round trips
 	./Scripts/bench-remote-ls.sh

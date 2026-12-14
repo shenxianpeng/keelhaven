@@ -159,6 +159,9 @@ struct MenuBarView: View {
         }
         .padding(16)
         .frame(width: 340)
+        // Always full height: offered less, a wrapping message would drop
+        // lines instead, and the panel would then fit the shortened text.
+        .fixedSize(horizontal: false, vertical: true)
         .background(PanelFitter())
     }
 

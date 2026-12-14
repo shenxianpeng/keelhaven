@@ -155,3 +155,19 @@ jobs:
           echo "KeelhavenCore line coverage: ${COVERAGE}%"
           python3 -c "import sys; sys.exit(0 if float('${COVERAGE}') >= 100.0 else 1)" \
             || { echo "::error::KeelhavenCore line coverage is ${COVERAGE}%, below 100%"; exit 1; }
+  app-tests:
+    name: App tests
+    runs-on: macos-15
+    timeout-minutes: 20
+    # Same skip as core-tests, for the same reason.
+    if: >-
+      github.event_name != 'push'
+      || !contains(github.event.head_commit.message, '(#')
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install XcodeGen
+        run: |
+          brew untap aws/tap || true
+          brew install xcodegen
+      - name: Run tests
+        run: make test-app

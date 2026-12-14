@@ -23,6 +23,9 @@ swift test --package-path KeelhavenCore --filter ResticCommandTests/testBackupCo
 # and on fresh clones — the .xcodeproj is generated, never committed)
 xcodegen generate
 xcodebuild -project Keelhaven.xcodeproj -scheme Keelhaven build
+
+# App: the menu bar panel's tests (KeelhavenTests/)
+make test-app
 ```
 
 There is no linter configured. CI (`.github/workflows/ci.yml`) runs the core tests with restic installed and **enforces 100% line coverage on KeelhavenCore** (llvm-cov gate). When adding core code, add the tests that cover it in the same PR or CI goes red. Check locally with:
@@ -36,7 +39,7 @@ xcrun llvm-cov report "$BIN/KeelhavenCorePackageTests.xctest/Contents/MacOS/Keel
 
 ## Architecture in one paragraph
 
-Two layers with a hard boundary: **`KeelhavenCore/`** is a UI-free SwiftPM package holding everything unit-testable (models, restic process runner + JSON parsing, JSON-file persistence, Keychain protocol + impls, pure schedule math); **`Keelhaven/`** is the SwiftUI app target holding only views (`MenuBar/`, `Wizard/`) and thin service wrappers around system frameworks (`Services/`: scheduler timer, notifications, login item; `Support/`: restic discovery). All state flows through a single `@MainActor @Observable` root, `Keelhaven/AppState.swift`, which owns the services and serializes backups (one at a time, app-wide). Anything that can be tested without a UI belongs in KeelhavenCore, not the app target.
+Two layers with a hard boundary: **`KeelhavenCore/`** is a UI-free SwiftPM package holding everything unit-testable (models, restic process runner + JSON parsing, JSON-file persistence, Keychain protocol + impls, pure schedule math); **`Keelhaven/`** is the SwiftUI app target holding only views (`MenuBar/`, `Wizard/`) and thin service wrappers around system frameworks (`Services/`: scheduler timer, notifications, login item; `Support/`: restic discovery). All state flows through a single `@MainActor @Observable` root, `Keelhaven/AppState.swift`, which owns the services and serializes backups (one at a time, app-wide). Anything that can be tested without a UI belongs in KeelhavenCore, not the app target. What only goes wrong in a real window (the menu bar panel's height, #105) is tested in `KeelhavenTests/`, which compiles the app's sources but has no host app: launching Keelhaven would run the real backups on that Mac. Use `AppState(bootstraps: false)` there.
 
 ## Website (`site/`)
 
