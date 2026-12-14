@@ -72,7 +72,8 @@ final class ModelRoundTripTests: XCTestCase {
                 success: false,
                 duration: 12.5,
                 errorMessage: "error: load <data/1234>: invalid data returned"
-            )
+            ),
+            checkLockMessage: "repository is already locked"
         )
         XCTAssertEqual(try roundTrip(plan), plan)
     }

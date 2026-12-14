@@ -25,7 +25,11 @@ public enum CheckPolicy {
     /// backup. A plan that has never been checked counts from its creation
     /// date: the repository was created (or adopted, password-proven) moments
     /// before, so the first verification can wait a full interval.
+    ///
+    /// A check a lock kept from starting is still owed, whatever the cadence:
+    /// it may have been asked for by hand.
     public static func isDue(_ plan: BackupPlan, now: Date) -> Bool {
+        if plan.checkLockMessage != nil { return true }
         guard let interval = interval(for: plan.checkCadence) else {
             return false
         }

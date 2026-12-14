@@ -29,6 +29,11 @@ public struct BackupPlan: Codable, Identifiable, Hashable, Sendable {
     public var createdAt: Date
     public var lastRun: BackupRunRecord?
     public var lastCheck: CheckRunRecord?
+    /// restic's message when the latest check could not start because the
+    /// repository was locked; nil once a check has run. Kept apart from
+    /// `lastCheck`: a lock says nothing about the repository's health, so it
+    /// must neither read as a failed check nor replace the last real result.
+    public var checkLockMessage: String?
     public var lastPrune: PruneRunRecord?
 
     public static let defaultExcludePatterns: [String] = [
@@ -53,6 +58,7 @@ public struct BackupPlan: Codable, Identifiable, Hashable, Sendable {
         createdAt: Date = Date(),
         lastRun: BackupRunRecord? = nil,
         lastCheck: CheckRunRecord? = nil,
+        checkLockMessage: String? = nil,
         lastPrune: PruneRunRecord? = nil
     ) {
         self.id = id
@@ -69,6 +75,7 @@ public struct BackupPlan: Codable, Identifiable, Hashable, Sendable {
         self.createdAt = createdAt
         self.lastRun = lastRun
         self.lastCheck = lastCheck
+        self.checkLockMessage = checkLockMessage
         self.lastPrune = lastPrune
     }
 
@@ -100,6 +107,7 @@ public struct BackupPlan: Codable, Identifiable, Hashable, Sendable {
         createdAt = try container.decode(Date.self, forKey: .createdAt)
         lastRun = try container.decodeIfPresent(BackupRunRecord.self, forKey: .lastRun)
         lastCheck = try container.decodeIfPresent(CheckRunRecord.self, forKey: .lastCheck)
+        checkLockMessage = try container.decodeIfPresent(String.self, forKey: .checkLockMessage)
         lastPrune = try container.decodeIfPresent(PruneRunRecord.self, forKey: .lastPrune)
     }
 }

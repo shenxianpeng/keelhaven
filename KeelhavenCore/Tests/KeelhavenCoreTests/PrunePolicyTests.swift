@@ -50,10 +50,18 @@ final class PrunePolicyTests: XCTestCase {
         let failedAt = created.addingTimeInterval(week)
         let plan = makePlan(
             retention: .year,
-            lastPrune: PruneRunRecord(date: failedAt, success: false, errorMessage: "repository is locked")
+            lastPrune: PruneRunRecord(date: failedAt, success: false, errorMessage: "connection refused")
         )
         XCTAssertFalse(PrunePolicy.isDue(plan, now: failedAt.addingTimeInterval(86400)))
         XCTAssertTrue(PrunePolicy.isDue(plan, now: failedAt.addingTimeInterval(week)))
+    }
+
+    /// Issue #105: waiting a week kept the warning up after the lock was gone.
+    func testPassBlockedByALockIsDueAtTheNextBackup() {
+        let blockedAt = created.addingTimeInterval(week)
+        let blocked = PruneRunRecord(date: blockedAt, success: false, blockedByLock: true)
+        XCTAssertTrue(PrunePolicy.isDue(makePlan(retention: .year, lastPrune: blocked), now: blockedAt.addingTimeInterval(60)))
+        XCTAssertFalse(PrunePolicy.isDue(makePlan(retention: .off, lastPrune: blocked), now: blockedAt.addingTimeInterval(week)))
     }
 }
 

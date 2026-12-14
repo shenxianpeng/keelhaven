@@ -107,14 +107,19 @@ struct PlanStatusRow: View {
                 if let lastCheck = plan.lastCheck {
                     verificationLine(lastCheck)
                 }
-                // A lock-blocked cleanup is the one failure that never clears
-                // itself and never shows up anywhere else: backups keep
-                // succeeding, the dot stays green, and the weekly retry hits
-                // the same lock forever. Its own line, with the way out.
-                if let lastPrune = plan.lastPrune,
-                   !lastPrune.success,
+                // A lock-blocked cleanup or check never shows up anywhere
+                // else: backups keep succeeding, the dot stays green, and a
+                // stale lock stops every retry. Its own line, with the way
+                // out — one line, because one unlock clears both.
+                if plan.retention != .off,
+                   let lastPrune = plan.lastPrune,
                    lastPrune.blockedByLock == true {
-                    retentionBlockedLine(lastPrune)
+                    lockBlockedLine(
+                        Text("Cleanup blocked by a repository lock"),
+                        help: lastPrune.errorMessage ?? String(localized: "The last retention pass could not get a lock on the repository")
+                    )
+                } else if let message = plan.checkLockMessage {
+                    lockBlockedLine(Text("Check blocked by a repository lock"), help: message)
                 }
                 statusLine
             }
@@ -392,11 +397,11 @@ struct PlanStatusRow: View {
     }
 
     /// Orange, not red: the backups themselves are fine and the health dot
-    /// stays green — it is only the space reclaim that is stuck.
-    private func retentionBlockedLine(_ prune: PruneRunRecord) -> some View {
+    /// stays green — it is only the cleanup or the check that is stuck.
+    private func lockBlockedLine(_ text: Text, help: String) -> some View {
         HStack(spacing: 4) {
             Image(systemName: "clock.badge.exclamationmark")
-            Text("Cleanup blocked by a repository lock")
+            text
             Button("Unlock…") {
                 confirmAndUnlock()
             }
@@ -405,7 +410,7 @@ struct PlanStatusRow: View {
         }
         .font(.callout)
         .foregroundStyle(.orange)
-        .help(prune.errorMessage ?? String(localized: "The last retention pass could not get a lock on the repository"))
+        .help(help)
     }
 
     @ViewBuilder

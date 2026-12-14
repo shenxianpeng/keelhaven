@@ -64,6 +64,14 @@ final class CheckPolicyTests: XCTestCase {
         XCTAssertTrue(CheckPolicy.isDue(plan, now: failedAt.addingTimeInterval(week)))
     }
 
+    func testCheckBlockedByALockIsDueAtTheNextBackup() {
+        for cadence in [CheckCadence.weekly, .off] {
+            var plan = makePlan(cadence: cadence, lastCheck: CheckRunRecord(date: created, success: true))
+            plan.checkLockMessage = "repository is already locked"
+            XCTAssertTrue(CheckPolicy.isDue(plan, now: created.addingTimeInterval(60)))
+        }
+    }
+
     func testMonthlyCadence() {
         let plan = makePlan(
             cadence: .monthly,
