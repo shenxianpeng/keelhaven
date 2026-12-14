@@ -179,7 +179,7 @@ final class DifferentialRestoreTests: XCTestCase {
     private func backUp(_ repository: Repository) async throws {
         let backup = repository.runner.backupStream(
             .backup(
-                sources: [repository.source.path], excludes: [], tag: ResticCommand.snapshotTag,
+                sources: [repository.source.path], excludes: [], tag: ResticCommand.snapshotTags(planID: UUID()),
                 performance: .off, options: .off
             ),
             destination: repository.destination,

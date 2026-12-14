@@ -15,15 +15,16 @@ Keychain and the menu bar.
 | When | Command |
 |---|---|
 | A new plan | `restic init` |
-| Each scheduled run | `restic backup --json --tag keelhaven <folders>` |
-| Retention, at most weekly, after a good backup | `restic forget --prune --tag keelhaven --keep-…` |
+| Each scheduled run | `restic backup --json --tag keelhaven,keelhaven-plan-<id> <folders>` |
+| Retention, at most weekly, after a good backup | `restic forget --prune --tag keelhaven,keelhaven-plan-<id> --keep-…` |
 | Verification, weekly by default | `restic check` |
 | Opening a snapshot to choose files | `restic ls <snapshot> --json` |
 | Restore | `restic restore <snapshot> --target <new folder>`, plus `--include <path>` for each file or folder you picked |
 | A stale lock, when you ask | `restic unlock` — never `--remove-all` |
 
-One restic process runs at a time, app-wide. The `--tag` on `forget` arrived
-in 0.9.2 — *Use a repository you already have*, below, says why it matters.
+One restic process runs at a time, app-wide. The second tag is
+the plan's own and arrived in 0.9.7 — *Use a repository you already have*,
+below, says why it matters.
 
 A snapshot is listed once, whole, and browsed from memory: opening the
 repository is the slow part of `ls`, so a call per folder would pay for it on
@@ -59,19 +60,27 @@ against it and creates nothing.
 Snapshots made by other machines stay where they are, and the restore window
 lists them alongside Keelhaven's own.
 
-Retention leaves them alone as well, from 0.9.2 on. There `forget` runs with
-`--tag keelhaven`, so it only ever considers snapshots Keelhaven made;
-anything the restic command line or another tool wrote stays until you prune
-it yourself.
+Retention leaves them alone as well. From 0.9.7 on, every plan gives its
+snapshots a tag of its own, and its retention only considers snapshots with
+that tag. Several plans, or several Macs running Keelhaven, can share a
+repository and each keep its own retention choice. What the restic command
+line or another tool wrote stays until you prune it yourself.
 
-**0.9.1 and earlier applied the policy to every snapshot in the repository.**
-Update before you turn retention on for a repository that something else
-writes to.
+**Update every Mac that shares the repository.** 0.9.2 to 0.9.6 apply their
+policy to the snapshots of every Keelhaven plan in it, and 0.9.1 and earlier
+to every snapshot there is.
 
-**One repository, one retention choice.** Every plan tags its snapshots the
-same way, so when two Keelhaven plans — or two Macs running Keelhaven — share
-a repository, whichever retention pass runs applies its policy to both. Give
-each plan a repository of its own, or set them all to the same choice.
+**Snapshots from 0.9.6 and earlier are no longer thinned out.** They don't say
+which plan made them, so Keelhaven keeps them. The same goes for snapshots of
+a plan you deleted and set up again. If only one plan uses the repository, you
+can thin them out yourself with the flags of your choice from the table above,
+for example:
+
+```bash
+restic -r <repository> forget --prune --tag keelhaven --keep-last 3 --keep-daily 7 --keep-weekly 4
+```
+
+In a shared repository this command affects every plan's snapshots.
 
 ## Use the command line alongside it
 

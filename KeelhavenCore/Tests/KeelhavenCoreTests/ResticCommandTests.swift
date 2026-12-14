@@ -2,6 +2,9 @@ import XCTest
 @testable import KeelhavenCore
 
 final class ResticCommandTests: XCTestCase {
+    private let planID = UUID(uuidString: "0B7C1D52-3E4F-4A6B-8C9D-1E2F3A4B5C6D")!
+    private let planTags = "keelhaven,keelhaven-plan-0b7c1d52-3e4f-4a6b-8c9d-1e2f3a4b5c6d"
+
     func testInitArguments() {
         XCTAssertEqual(ResticCommand.initRepository.arguments, ["init", "--json"])
     }
@@ -40,15 +43,15 @@ final class ResticCommandTests: XCTestCase {
     }
 
     func testForgetArguments() {
-        XCTAssertEqual(ResticCommand.forget(retention: .year, performance: .off).arguments, [
-            "forget", "--prune", "--tag", "keelhaven",
+        XCTAssertEqual(ResticCommand.forget(planID: planID, retention: .year, performance: .off).arguments, [
+            "forget", "--prune", "--tag", planTags,
             "--keep-last", "3",
             "--keep-daily", "7",
             "--keep-weekly", "5",
             "--keep-monthly", "12",
         ])
-        XCTAssertEqual(ResticCommand.forget(retention: .month, performance: .off).arguments, [
-            "forget", "--prune", "--tag", "keelhaven",
+        XCTAssertEqual(ResticCommand.forget(planID: planID, retention: .month, performance: .off).arguments, [
+            "forget", "--prune", "--tag", planTags,
             "--keep-last", "3",
             "--keep-daily", "7",
             "--keep-weekly", "4",
@@ -57,32 +60,32 @@ final class ResticCommandTests: XCTestCase {
         // and restic rejects a command with no policy rather than deleting
         // anything, tag or no tag.
         XCTAssertEqual(
-            ResticCommand.forget(retention: .off, performance: .off).arguments,
-            ["forget", "--prune", "--tag", "keelhaven"]
+            ResticCommand.forget(planID: planID, retention: .off, performance: .off).arguments,
+            ["forget", "--prune", "--tag", planTags]
         )
     }
 
-    /// A retention pass may only consider snapshots Keelhaven made. Without
+    /// A retention pass may only consider snapshots its own plan made. Without
     /// `--tag`, restic applies the policy to every snapshot in the
     /// repository, including ones another machine or the command line wrote
     /// there. So the filter has to be on every policy, and has to be the tag
     /// backups are given.
     ///
-    /// The tag's value is pinned too. It is written into every snapshot
-    /// already out there, so changing it would hide all of them from
+    /// The tags' value is pinned too. They are written into every snapshot
+    /// already out there, so changing them would hide all of those from
     /// retention — and an empty one would be worse: restic reads `--tag ""`
     /// as "snapshots with no tags", which would aim the pass at exactly the
     /// snapshots that are not ours.
     func testForgetIsLimitedToTheTagBackupsCarry() {
-        XCTAssertEqual(ResticCommand.snapshotTag, "keelhaven")
+        XCTAssertEqual(ResticCommand.snapshotTags(planID: planID), planTags)
 
         let policies: [RetentionPolicy] = [.off, .year, .month, .lastN(5)]
         for policy in policies {
-            let arguments = ResticCommand.forget(retention: policy, performance: .off).arguments
+            let arguments = ResticCommand.forget(planID: planID, retention: policy, performance: .off).arguments
             let flag = arguments.firstIndex(of: "--tag")
             XCTAssertNotNil(flag, "\(policy) is missing --tag")
             if let flag {
-                XCTAssertEqual(arguments[flag + 1], ResticCommand.snapshotTag)
+                XCTAssertEqual(arguments[flag + 1], planTags)
             }
             XCTAssertEqual(arguments.filter { $0 == "--tag" }.count, 1)
         }
@@ -215,7 +218,7 @@ final class ResticCommandTests: XCTestCase {
     /// an unknown flag, which would break every retention pass. `.forget`
     /// takes no `BackupOptions` at all, so this pins that it stays that way.
     func testForgetCarriesNoBackupOptions() {
-        let command = ResticCommand.forget(retention: .month, performance: .off)
+        let command = ResticCommand.forget(planID: planID, retention: .month, performance: .off)
         XCTAssertFalse(command.arguments.contains("--exclude-caches"))
         XCTAssertFalse(command.arguments.contains("--one-file-system"))
         XCTAssertFalse(command.arguments.contains("--no-scan"))
@@ -227,6 +230,7 @@ final class ResticCommandTests: XCTestCase {
     /// for anyone who set it — so it must never reach this command.
     func testForgetTakesTheGlobalFlagsButNotReadConcurrency() {
         let command = ResticCommand.forget(
+            planID: planID,
             retention: .month,
             performance: PerformanceOptions(
                 uploadLimitKiBPerSecond: 500,
@@ -235,7 +239,7 @@ final class ResticCommandTests: XCTestCase {
             )
         )
         XCTAssertEqual(command.arguments, [
-            "forget", "--prune", "--tag", "keelhaven",
+            "forget", "--prune", "--tag", planTags,
             "--limit-upload", "500",
             "--pack-size", "64",
             "--keep-last", "3",
