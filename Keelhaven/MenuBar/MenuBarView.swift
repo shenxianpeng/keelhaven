@@ -159,6 +159,7 @@ struct MenuBarView: View {
         }
         .padding(16)
         .frame(width: 340)
+        .background(PanelFitter())
     }
 
     private var attentionCount: Int {
@@ -177,6 +178,40 @@ struct MenuBarView: View {
         openWindow(id: WindowID.wizard)
         // LSUIElement apps don't come forward on their own.
         NSApp.activate(ignoringOtherApps: true)
+    }
+}
+
+/// Keeps the MenuBarExtra panel exactly as tall as its content. In an app
+/// built with an SDK older than macOS 26, SwiftUI gets this wrong both ways:
+/// the first open comes up too short and cuts off the top and bottom, and
+/// when a failure message or a cleanup line goes away the panel keeps the
+/// taller size, with an empty band of glass above and below (#105). Releases
+/// are built with such an SDK; a local build with Xcode 26 hides the problem.
+/// This sits behind the whole panel, so its own height is the content's.
+private struct PanelFitter: NSViewRepresentable {
+    func makeNSView(context _: Context) -> NSView { FittingView() }
+
+    func updateNSView(_ _: NSView, context _: Context) {
+        // Nothing to update: the view follows its own layout.
+    }
+
+    private final class FittingView: NSView {
+        private var isResizing = false
+
+        override func layout() {
+            super.layout()
+            guard !isResizing, let window else { return }
+            let height = ceil(bounds.height)
+            var content = window.contentRect(forFrameRect: window.frame)
+            guard height > 0, height != content.height else { return }
+            // AppKit's origin is the bottom-left corner. Move it, so the top
+            // edge stays against the menu bar.
+            content.origin.y = content.maxY - height
+            content.size.height = height
+            isResizing = true
+            window.setFrame(window.frameRect(forContentRect: content), display: true)
+            isResizing = false
+        }
     }
 }
 
