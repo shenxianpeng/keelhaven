@@ -198,9 +198,9 @@ Nice scope — restic plus a menu bar UI is exactly the missing piece, and keepi
 <LandingSection id="voices" band="sand" eyebrow="05 · In use" title="From people who use it">
 
 <div class="kh-voices">
-<VoiceCard name="Mike" handle="@mike4president" source="GitHub" href="https://github.com/shenxianpeng/keelhaven/issues/105#issuecomment-7701165212">
+<VoiceCard name="Mike" handle="@mike4president" source="GitHub" href="https://github.com/shenxianpeng/keelhaven/issues/105#issuecomment-7702400640">
 
-I’ve really enjoyed using Keelhaven so far. I especially appreciate how lightweight it is and how quietly it runs in the background on my Mac.
+I’ve already set up Keelhaven for a few family members, too. Deduplication across our Macs in a shared repository is already saving us a lot of storage. That’s exactly what I was missing with ARQ Backup.
 
 </VoiceCard>
 <VoiceCard name="Matt Washchuk" handle="@washchuk" source="GitHub" href="https://github.com/shenxianpeng/keelhaven/pull/97#issuecomment-7569395653">
