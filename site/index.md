@@ -195,7 +195,24 @@ Nice scope — restic plus a menu bar UI is exactly the missing piece, and keepi
 
 </LandingSection>
 
-<LandingSection id="faq" eyebrow="05 · Questions" title="Straight answers">
+<LandingSection id="voices" band="sand" eyebrow="05 · In use" title="From people who use it">
+
+<div class="kh-voices">
+<VoiceCard name="Mike" handle="@mike4president" source="GitHub" href="https://github.com/shenxianpeng/keelhaven/issues/105#issuecomment-7701165212">
+
+I’ve really enjoyed using Keelhaven so far. I especially appreciate how lightweight it is and how quietly it runs in the background on my Mac.
+
+</VoiceCard>
+<VoiceCard name="Matt Washchuk" handle="@washchuk" source="GitHub" href="https://github.com/shenxianpeng/keelhaven/pull/97#issuecomment-7569395653">
+
+You’ve made an incredible app that is letting me replace Arq.
+
+</VoiceCard>
+</div>
+
+</LandingSection>
+
+<LandingSection id="faq" eyebrow="06 · Questions" title="Straight answers">
 
 <FaqItem question="Does this replace Time Machine?">
 

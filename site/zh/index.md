@@ -216,7 +216,24 @@ const releases = computed(
 
 </LandingSection>
 
-<LandingSection id="faq" eyebrow="05 · 常见问题" title="不绕弯子的回答">
+<LandingSection id="voices" band="sand" eyebrow="05 · 用户评价" title="正在用它的人怎么说">
+
+<div class="kh-voices">
+<VoiceCard name="Mike" handle="@mike4president" source="GitHub" href="https://github.com/shenxianpeng/keelhaven/issues/105#issuecomment-7701165212" note="译自英文">
+
+到目前为止，Keelhaven 用得很愉快。我特别喜欢它这么轻量，在 Mac 后台安安静静地运行。
+
+</VoiceCard>
+<VoiceCard name="Matt Washchuk" handle="@washchuk" source="GitHub" href="https://github.com/shenxianpeng/keelhaven/pull/97#issuecomment-7569395653" note="译自英文">
+
+你做的这款应用太棒了，让我能换掉 Arq。
+
+</VoiceCard>
+</div>
+
+</LandingSection>
+
+<LandingSection id="faq" eyebrow="06 · 常见问题" title="不绕弯子的回答">
 
 <FaqItem question="能取代时间机器（Time Machine）吗？">
 
