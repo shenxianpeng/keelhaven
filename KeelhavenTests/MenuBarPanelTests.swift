@@ -13,7 +13,9 @@ import XCTest
 /// (`sizingOptions = []`), which is the bug, on every SDK.
 @MainActor
 final class MenuBarPanelTests: XCTestCase {
-    private static let top: CGFloat = 900
+    /// Right under the menu bar, like the real panel. Read from the screen:
+    /// AppKit pushes a window that starts any higher back down to here.
+    private var top: CGFloat = 0
 
     private var state: AppState!
     private var window: NSWindow!
@@ -22,6 +24,7 @@ final class MenuBarPanelTests: XCTestCase {
     private var reference: NSHostingView<AnyView>!
 
     override func setUp() async throws {
+        top = try XCTUnwrap(NSScreen.main, "these tests need a screen").visibleFrame.maxY
         state = AppState(bootstraps: false)
         state.resticBinaryURL = URL(fileURLWithPath: "/usr/bin/false")
     }
@@ -179,7 +182,7 @@ final class MenuBarPanelTests: XCTestCase {
         let host = NSHostingView(rootView: panel)
         host.sizingOptions = []
         window = NSWindow(
-            contentRect: NSRect(x: 0, y: Self.top - height, width: 340, height: height),
+            contentRect: NSRect(x: 0, y: top - height, width: 340, height: height),
             styleMask: .borderless, backing: .buffered, defer: false
         )
         window.isReleasedWhenClosed = false
@@ -200,6 +203,6 @@ final class MenuBarPanelTests: XCTestCase {
         settle()
         XCTAssertGreaterThan(reference.fittingSize.height, 200, "the reference is not laid out", file: file, line: line)
         XCTAssertEqual(window.frame.height, reference.fittingSize.height, accuracy: 1, "height: \(message)", file: file, line: line)
-        XCTAssertEqual(window.frame.maxY, Self.top, "top edge: \(message)", file: file, line: line)
+        XCTAssertEqual(window.frame.maxY, top, "top edge: \(message)", file: file, line: line)
     }
 }
