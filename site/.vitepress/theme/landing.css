@@ -867,7 +867,15 @@ body:has(.kh-landing) .VPLocalNav {
   border-color: var(--kh-accent);
 }
 
-/* ---------- 05 · faq ---------- */
+/* ---------- 05 · voices ---------- */
+
+.kh-landing .kh-voices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 20px;
+}
+
+/* ---------- 06 · faq ---------- */
 
 .kh-landing .kh-faq-item {
   border-top: 1px solid var(--kh-line);
