@@ -4,6 +4,7 @@ import XCTest
 /// End-to-end tests against a real restic binary. Skipped when restic is not
 /// installed, so `swift test` stays green on bare CI machines.
 final class ResticRunnerIntegrationTests: XCTestCase {
+    private let planID = UUID()
     private var workDirectory: URL!
 
     override func setUpWithError() throws {
@@ -48,7 +49,7 @@ final class ResticRunnerIntegrationTests: XCTestCase {
         // streaming backup: must yield exactly one summary carrying a snapshot id
         var summary: BackupSummary?
         let stream = runner.backupStream(
-            .backup(sources: [sourceURL.path], excludes: [".DS_Store"], tag: ResticCommand.snapshotTag, performance: .off, options: .off),
+            .backup(sources: [sourceURL.path], excludes: [".DS_Store"], tag: ResticCommand.snapshotTags(planID: planID), performance: .off, options: .off),
             destination: destination,
             credentials: credentials
         )
@@ -92,7 +93,7 @@ final class ResticRunnerIntegrationTests: XCTestCase {
         // forget --prune with a real keep policy: exits clean and keeps the
         // only snapshot (every preset keeps the three most recent)
         try await runner.runIgnoringOutput(
-            .forget(retention: .month, performance: .off),
+            .forget(planID: planID, retention: .month, performance: .off),
             destination: destination,
             credentials: credentials
         )
@@ -194,7 +195,7 @@ final class ResticRunnerIntegrationTests: XCTestCase {
         )
         // A snapshot, so the retention pass below has something real to do.
         for try await _ in runner.backupStream(
-            .backup(sources: [sourceURL.path], excludes: [], tag: ResticCommand.snapshotTag, performance: .off, options: .off),
+            .backup(sources: [sourceURL.path], excludes: [], tag: ResticCommand.snapshotTags(planID: planID), performance: .off, options: .off),
             destination: destination,
             credentials: credentials
         ) {}
@@ -254,7 +255,7 @@ final class ResticRunnerIntegrationTests: XCTestCase {
 
         // Backups are unaffected — the reason this failure hides so well.
         for try await _ in runner.backupStream(
-            .backup(sources: [sourceURL.path], excludes: [], tag: ResticCommand.snapshotTag, performance: .off, options: .off),
+            .backup(sources: [sourceURL.path], excludes: [], tag: ResticCommand.snapshotTags(planID: planID), performance: .off, options: .off),
             destination: destination,
             credentials: credentials
         ) {}
@@ -262,7 +263,7 @@ final class ResticRunnerIntegrationTests: XCTestCase {
         // Retention is not: exclusive lock, so exit code 11.
         do {
             try await runner.runIgnoringOutput(
-                .forget(retention: .year, performance: .off),
+                .forget(planID: planID, retention: .year, performance: .off),
                 destination: destination,
                 credentials: credentials
             )
@@ -284,7 +285,7 @@ final class ResticRunnerIntegrationTests: XCTestCase {
 
         // Same command, now unblocked — the recovery actually recovers.
         try await runner.runIgnoringOutput(
-            .forget(retention: .year, performance: .off),
+            .forget(planID: planID, retention: .year, performance: .off),
             destination: destination,
             credentials: credentials
         )
@@ -339,7 +340,7 @@ final class ResticRunnerIntegrationTests: XCTestCase {
         )
         var summary: BackupSummary?
         let stream = runner.backupStream(
-            .backup(sources: [sourceURL.path], excludes: [], tag: ResticCommand.snapshotTag, performance: performance, options: .off),
+            .backup(sources: [sourceURL.path], excludes: [], tag: ResticCommand.snapshotTags(planID: planID), performance: performance, options: .off),
             destination: destination,
             credentials: credentials
         )
@@ -353,7 +354,7 @@ final class ResticRunnerIntegrationTests: XCTestCase {
         // The same options on forget must be accepted too — this is where a
         // stray --read-concurrency would surface as a usage error.
         try await runner.runIgnoringOutput(
-            .forget(retention: .year, performance: performance),
+            .forget(planID: planID, retention: .year, performance: performance),
             destination: destination,
             credentials: credentials
         )
@@ -857,7 +858,7 @@ final class ResticRunnerIntegrationTests: XCTestCase {
         var snapshotID: String?
         let backup = runner.backupStream(
             .backup(
-                sources: [sourceURL.path], excludes: [], tag: ResticCommand.snapshotTag,
+                sources: [sourceURL.path], excludes: [], tag: ResticCommand.snapshotTags(planID: planID),
                 performance: .off, options: .off
             ),
             destination: destination,
@@ -902,7 +903,7 @@ final class ResticRunnerIntegrationTests: XCTestCase {
                 .write(to: sourceURL.appendingPathComponent("a.txt"))
             let stream = runner.backupStream(
                 .backup(
-                    sources: [sourceURL.path], excludes: [], tag: ResticCommand.snapshotTag,
+                    sources: [sourceURL.path], excludes: [], tag: ResticCommand.snapshotTags(planID: planID),
                     performance: .off, options: .off
                 ),
                 destination: destination,
@@ -923,7 +924,7 @@ final class ResticRunnerIntegrationTests: XCTestCase {
         XCTAssertEqual(before, 5)
 
         try await runner.runIgnoringOutput(
-            .forget(retention: .lastN(2), performance: .off),
+            .forget(planID: planID, retention: .lastN(2), performance: .off),
             destination: destination,
             credentials: credentials
         )
@@ -939,7 +940,7 @@ final class ResticRunnerIntegrationTests: XCTestCase {
         )
     }
 
-    /// A retention pass must leave alone every snapshot Keelhaven did not
+    /// A retention pass must leave alone every snapshot its own plan did not
     /// make. The wizard offers to connect a plan to a repository "created
     /// earlier — by another plan, a previous install, or another Mac", so a
     /// repository holding someone else's history is a supported setup, not a
@@ -948,11 +949,13 @@ final class ResticRunnerIntegrationTests: XCTestCase {
     ///
     /// This builds the hardest version of that: foreign snapshots of the same
     /// folder, from the same host, interleaved with ours, so nothing but the
-    /// tag tells the two apart. Before the filter, `keep the last 1` left one
-    /// snapshot here; the three that were not ours to delete went with it.
-    func testRetentionLeavesSnapshotsKeelhavenDidNotMakeAlone() async throws {
+    /// tags tells them apart. Theirs are the restic command line's (no tag),
+    /// another plan's or another Mac's, and the ones Keelhaven made up to
+    /// 0.9.6, which carry no plan's tag.
+    func testRetentionLeavesSnapshotsItsPlanDidNotMakeAlone() async throws {
         let (runner, destination, credentials, sourceURL) = try await makeEmptyRepository()
 
+        let otherPlanID = UUID()
         var revision = 0
         func backUp(tag: String?) async throws -> String {
             revision += 1
@@ -972,17 +975,17 @@ final class ResticRunnerIntegrationTests: XCTestCase {
             return try XCTUnwrap(snapshotID)
         }
 
-        // Ours carry the tag the app gives every backup; theirs are what the
-        // restic command line writes when nobody asks for a tag.
         var ours: [String] = []
         var theirs: [String] = []
         for _ in 0..<3 {
-            ours.append(try await backUp(tag: ResticCommand.snapshotTag))
+            ours.append(try await backUp(tag: ResticCommand.snapshotTags(planID: planID)))
             theirs.append(try await backUp(tag: nil))
+            theirs.append(try await backUp(tag: ResticCommand.snapshotTags(planID: otherPlanID)))
+            theirs.append(try await backUp(tag: "keelhaven"))
         }
 
         try await runner.runIgnoringOutput(
-            .forget(retention: .lastN(1), performance: .off),
+            .forget(planID: planID, retention: .lastN(1), performance: .off),
             destination: destination,
             credentials: credentials
         )

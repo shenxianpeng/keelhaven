@@ -350,7 +350,7 @@ final class AppState {
                 .backup(
                     sources: plan.sourcePaths,
                     excludes: plan.excludePatterns,
-                    tag: ResticCommand.snapshotTag,
+                    tag: ResticCommand.snapshotTags(planID: plan.id),
                     performance: plan.performance,
                     options: plan.backupOptions
                 ),
@@ -570,7 +570,7 @@ final class AppState {
                 .previewBackup(
                     sources: plan.sourcePaths,
                     excludes: plan.excludePatterns,
-                    tag: ResticCommand.snapshotTag,
+                    tag: ResticCommand.snapshotTags(planID: plan.id),
                     performance: plan.performance,
                     options: plan.backupOptions
                 ),
@@ -651,7 +651,7 @@ final class AppState {
             let credentials = try credentials(for: plan)
             let runner = ResticRunner(binaryURL: binaryURL)
             try await runner.runIgnoringOutput(
-                .forget(retention: plan.retention, performance: plan.performance),
+                .forget(planID: plan.id, retention: plan.retention, performance: plan.performance),
                 destination: plan.destination,
                 credentials: credentials
             )
