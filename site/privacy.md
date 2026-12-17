@@ -5,7 +5,11 @@ Keelhaven is built so that there is nothing to have a policy about.
 - **No account.** There is nothing to sign up for and no identity attached to
   your use of the app.
 - **No telemetry.** The app does not phone home — no analytics, no crash
-  reporting, no usage statistics.
+  reporting, no usage statistics. The one request it makes on its own is a
+  daily update check: it reads a static file, keelhaven.app/appcast.xml.
+  Like any download, that shows the host (GitHub Pages) your IP address and
+  which Keelhaven version is asking. Nothing about you or your backups goes
+  with it.
 - **No server of ours.** Your backups travel directly from your Mac to the
   destination you configured — a local drive, your NAS, or your own
   S3-compatible bucket. Keelhaven operates no server that could see them.

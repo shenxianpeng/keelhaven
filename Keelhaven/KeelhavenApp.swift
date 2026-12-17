@@ -71,6 +71,7 @@ struct KeelhavenApp: App {
 
         Window("About Keelhaven", id: WindowID.about) {
             AboutView()
+                .environment(appState)
         }
         .windowResizability(.contentSize)
     }

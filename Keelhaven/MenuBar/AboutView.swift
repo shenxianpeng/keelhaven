@@ -7,6 +7,7 @@ import SwiftUI
 /// we redistribute it, so BSD-2-Clause clause 2 obliges us to reproduce its
 /// copyright notice and disclaimer with the distribution.
 struct AboutView: View {
+    @Environment(AppState.self) private var appState
     @State private var showingLicense = false
 
     /// restic's licence text, copied into Contents/Resources by the
@@ -57,6 +58,11 @@ struct AboutView: View {
                 let pasteboard = NSPasteboard.general
                 pasteboard.clearContents()
                 pasteboard.setString("Keelhaven \(versionLine)", forType: .string)
+            }
+            .font(.callout)
+
+            Button("Check for Updates…") {
+                appState.checkForUpdates()
             }
             .font(.callout)
 

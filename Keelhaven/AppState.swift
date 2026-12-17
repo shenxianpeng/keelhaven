@@ -53,13 +53,18 @@ final class AppState {
     /// True once bootstrap confirmed there are no plans — the trigger for the
     /// first-run welcome window.
     var shouldOfferWelcome = false
-    var availableUpdate: UpdateInfo?
+    /// The version Sparkle found, shown as a row in the menu bar panel.
+    var availableUpdateVersion: String?
+    /// True while an install the user asked for waits for restic to finish.
+    var updateWaitsForRestic = false
 
     @ObservationIgnored private let keychain: KeychainStoring = KeychainStore()
     @ObservationIgnored private let planStore = PlanStore()
     @ObservationIgnored private let historyStore = RunHistoryStore()
     @ObservationIgnored private let scheduler = SchedulerService()
     @ObservationIgnored private var wakeObserver: NSObjectProtocol?
+    /// Only a bootstrapped app checks for updates; tests never do.
+    @ObservationIgnored private var updater: Updater?
     /// The task behind each running backup, kept so the row's Stop button
     /// has something to cancel. Entries live exactly as long as the run.
     @ObservationIgnored private var backupTasks: [UUID: Task<Void, Never>] = [:]
@@ -118,23 +123,13 @@ final class AppState {
         // Missed-run catch-up at launch.
         runDuePlans()
 
-        await checkForUpdatesIfNeeded()
+        updater = Updater(appState: self)
     }
 
     // MARK: - Updates
 
-    private static let lastUpdateCheckDefaultsKey = "lastUpdateCheckDate"
-    private static let updateCheckInterval: TimeInterval = 24 * 60 * 60
-
-    /// At most once a day, so a launch doesn't hit keelhaven.app every time.
-    private func checkForUpdatesIfNeeded() async {
-        let defaults = UserDefaults.standard
-        if let lastCheck = defaults.object(forKey: Self.lastUpdateCheckDefaultsKey) as? Date,
-           Date().timeIntervalSince(lastCheck) < Self.updateCheckInterval {
-            return
-        }
-        defaults.set(Date(), forKey: Self.lastUpdateCheckDefaultsKey)
-        availableUpdate = await UpdateChecker.checkForUpdate()
+    func checkForUpdates() {
+        updater?.checkForUpdates()
     }
 
     // MARK: - Menu bar

@@ -79,11 +79,11 @@ path):
    and first-launch instructions in the body (omitted once builds are
    notarized).
 2. The run then dispatches `website.yml`, which mirrors the DMG to
-   `https://keelhaven.app/downloads/` and writes `latest.json` next to it.
-3. `latest.json` lights up the rest on its own: the site's hero button
-   switches from the early-access mailto to a real download link, and
-   installed apps start showing the in-app update prompt
-   (`Keelhaven/Services/UpdateChecker.swift`).
+   `https://keelhaven.app/downloads/`, writes `latest.json` next to it and
+   copies the release's `appcast.xml` to the site root.
+3. That lights up the rest on its own: `latest.json` points the site's
+   download button at the new DMG, and `appcast.xml` makes installed apps
+   offer the update ([In-app updates](#in-app-updates-sparkle)).
 4. With the `HOMEBREW_TAP_TOKEN` secret configured, the workflow also bumps
    the [Homebrew tap](#homebrew-tap); without it that step is skipped.
 
@@ -91,6 +91,56 @@ Every path ends in the same place, and they can be mixed freely: both the
 workflow and `deploy-site.sh` mirror whatever the *newest published release*
 is, so a later Actions deploy won't clobber a locally cut release or vice
 versa.
+
+## In-app updates (Sparkle)
+
+Installed apps check `https://keelhaven.app/appcast.xml` once a day
+(`Keelhaven/Services/Updater.swift`). Both release paths write that feed
+with `Scripts/make-appcast.sh` and attach it to the GitHub Release; both
+site deploys copy it to the site root, byte for byte.
+
+**Trust rests on one EdDSA key, not on Apple.** `make-appcast.sh` signs the
+DMG and then the feed itself with it, and the app refuses any update or feed
+that the public half in `project.yml` (`SUPublicEDKey`) does not verify. A
+Developer ID app can move to a new key through a signed update; an ad-hoc
+one cannot. **Lose the private key and every installed copy stops getting
+updates**: they would have to download a build with a new key by hand.
+Keep a copy outside this Mac.
+
+Set it up once, on the Mac you release from:
+
+```bash
+make build    # resolves Sparkle, whose tools ship in the package
+build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_keys
+```
+
+That stores the private key in the login keychain (where
+`release-local.sh` reads it) and prints the public key for `SUPublicEDKey`.
+Then hand the same key to the workflow, and keep a copy:
+
+```bash
+build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_keys -x sparkle-private-key
+gh secret set SPARKLE_ED_PRIVATE_KEY < sparkle-private-key
+# store the file's contents in a password manager, then:
+rm sparkle-private-key
+```
+
+A publishing run without `SPARKLE_ED_PRIVATE_KEY` fails rather than release
+something no app would accept; a dry run just skips the feed.
+
+Every install is asked for, and waits until restic has finished. Releases
+are ad-hoc signed, so macOS treats each version as a new app: it takes Full
+Disk Access away, and a silent update would leave backups missing files with
+nobody the wiser. Ad-hoc signing is also why `project.yml` gives the app
+`com.apple.security.cs.disable-library-validation`: the hardened runtime
+loads only libraries signed by the app's own team, an ad-hoc build has no
+team, and dyld refused `Sparkle.framework` at launch. With Developer ID
+signing, drop the entitlement; automatic installs become worth considering
+then too.
+
+The build number is the commit count on both release paths, since Sparkle
+compares build numbers (`sparkle:version` against `CFBundleVersion`), not
+versions.
 
 ## What users see (unsigned builds)
 
@@ -104,7 +154,8 @@ is ad-hoc signed and macOS can't verify it online:
 - **Terminal:** `xattr -d com.apple.quarantine /Applications/Keelhaven.app`.
 
 This repeats on every update installed by hand, since each newly downloaded
-DMG carries a fresh quarantine flag — the one real cost of skipping the
+DMG carries a fresh quarantine flag (in-app updates skip it: the app
+downloads them itself, so they carry none) — the one real cost of skipping the
 $99/year membership. If that friction ever outweighs the fee, add the
 secrets below; nothing else has to change.
 

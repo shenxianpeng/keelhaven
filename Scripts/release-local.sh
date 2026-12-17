@@ -5,7 +5,9 @@
 # no-secrets path would: an ad-hoc-signed universal Keelhaven-<version>.dmg
 # attached to a GitHub Release with the first-launch note, then mirrored to
 # https://keelhaven.app/downloads/ with latest.json — which is what flips
-# the site's download button and the in-app update prompt on.
+# the site's download button on — and appcast.xml, the signed feed in-app
+# updates read (signed with the EdDSA key in this Mac's login keychain; see
+# docs/RELEASING.md § In-app updates).
 #
 # Unlike the workflow, this also runs the core tests first: with no Actions
 # quota the PR gate never ran, so this is the only gate left.
@@ -46,13 +48,16 @@ echo "Building Keelhaven $VERSION (universal, ad-hoc signed)..."
 xcodegen generate
 # Same build settings as the workflow's no-secrets path: identity "-" is
 # ad-hoc (arm64 refuses entirely unsigned binaries). The build number is the
-# commit count — there is no CI run number locally, and this stays monotonic.
+# commit count, as in the workflow: in-app updates compare build numbers.
+# netrc: resolving Sparkle's binary otherwise asks the keychain for GitHub
+# credentials it does not need, and waits on that dialog.
 xcodebuild \
     -project Keelhaven.xcodeproj \
     -scheme Keelhaven \
     -configuration Release \
     -derivedDataPath build \
     -quiet \
+    -packageAuthorizationProvider netrc \
     build \
     CODE_SIGN_STYLE=Manual \
     CODE_SIGN_IDENTITY=- \
@@ -63,6 +68,8 @@ xcodebuild \
 
 DMG="Keelhaven-$VERSION.dmg"
 ./Scripts/make-dmg.sh build/Build/Products/Release/Keelhaven.app "$DMG"
+# Before the tag: without the signing key there is nothing to release.
+./Scripts/make-appcast.sh build/Build/Products/Release/Keelhaven.app "$DMG" appcast.xml
 
 echo "Tagging $TAG and publishing the release..."
 git tag "$TAG"
@@ -73,7 +80,7 @@ git tag "$TAG"
 git push origin "$TAG"
 # --notes-file is prepended to the generated notes, matching the workflow's
 # body_path + generate_release_notes combination.
-gh release create "$TAG" "$DMG" \
+gh release create "$TAG" "$DMG" appcast.xml \
     --verify-tag \
     --title "$TAG" \
     --notes-file Scripts/first-launch-note.md \
