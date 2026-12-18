@@ -275,26 +275,6 @@ jobs:
           ./Scripts/make-appcast.sh build/Build/Products/Release/Keelhaven.app \
             "Keelhaven-${{ steps.version.outputs.version }}.dmg" appcast.xml
 
-      # The feed in-app updates read (issue #111), signed with the EdDSA key
-      # whose public half is in the app's Info.plist. Without the key no
-      # installed app would accept this release, so a publish stops here
-      # rather than ship a release that nobody is offered. After stapling:
-      # that rewrites the DMG, and the signature covers its bytes.
-      - name: Write the signed update feed
-        env:
-          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
-        run: |
-          if [ -z "$SPARKLE_ED_PRIVATE_KEY" ]; then
-            if [ "$PUBLISHING" = "true" ]; then
-              echo "::error::SPARKLE_ED_PRIVATE_KEY is not set — see docs/RELEASING.md § In-app updates" >&2
-              exit 1
-            fi
-            echo "::notice::No SPARKLE_ED_PRIVATE_KEY: this dry run makes no appcast.xml"
-            exit 0
-          fi
-          ./Scripts/make-appcast.sh build/Build/Products/Release/Keelhaven.app \
-            "Keelhaven-${{ steps.version.outputs.version }}.dmg" appcast.xml
-
       - name: Delete signing keychain
         if: always() && env.HAS_SIGNING == 'true'
         run: security delete-keychain "$RUNNER_TEMP/release.keychain-db" || true
