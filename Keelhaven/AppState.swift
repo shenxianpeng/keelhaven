@@ -57,10 +57,15 @@ final class AppState {
     var availableUpdateVersion: String?
     /// True while an install the user asked for waits for restic to finish.
     var updateWaitsForRestic = false
+    /// restic work under way that `runStates` does not show: the gap between
+    /// a backup's success and the check or retention pass chained onto it,
+    /// a restore, a snapshot listing, a new plan's `restic init`. Counted
+    /// through `resticTask` and `whileResticRuns`, never set by hand.
+    private(set) var resticRunsInFlight = 0
 
-    @ObservationIgnored private let keychain: KeychainStoring = KeychainStore()
-    @ObservationIgnored private let planStore = PlanStore()
-    @ObservationIgnored private let historyStore = RunHistoryStore()
+    @ObservationIgnored private let keychain: KeychainStoring
+    @ObservationIgnored private let planStore: PlanStore
+    @ObservationIgnored private let historyStore: RunHistoryStore
     @ObservationIgnored private let scheduler = SchedulerService()
     @ObservationIgnored private var wakeObserver: NSObjectProtocol?
     /// Only a bootstrapped app checks for updates; tests never do.
@@ -70,8 +75,17 @@ final class AppState {
     @ObservationIgnored private var backupTasks: [UUID: Task<Void, Never>] = [:]
 
     /// Tests pass `false`: bootstrapping loads the plans of whoever runs them
-    /// and starts every backup that is due.
-    init(bootstraps: Bool = true) {
+    /// and starts every backup that is due. They also pass their own
+    /// keychain and folder, so a test that really runs restic never touches
+    /// the Keychain or the plans of whoever runs it.
+    init(
+        bootstraps: Bool = true,
+        keychain: KeychainStoring = KeychainStore(),
+        storeDirectory: URL = PlanStore.defaultDirectory()
+    ) {
+        self.keychain = keychain
+        planStore = PlanStore(directory: storeDirectory)
+        historyStore = RunHistoryStore(directory: storeDirectory)
         resticBinaryURL = ResticLocator.locate()
         guard bootstraps else { return }
         Task {
@@ -166,7 +180,8 @@ final class AppState {
     }
 
     func createPlan(from draft: PlanDraft) async throws {
-        let plan = try await planManager.createPlan(draft)
+        // `restic init`, or `cat config` for a repository being adopted.
+        let plan = try await whileResticRuns { try await planManager.createPlan(draft) }
         plans.append(plan)
         runStates[plan.id] = .idle
         try await planStore.save(plans)
@@ -276,6 +291,36 @@ final class AppState {
         runStates.values.contains(where: \.isActive)
     }
 
+    /// True while any restic work at all is under way: everything
+    /// `isResticBusy` covers, plus what `resticRunsInFlight` counts. This,
+    /// not `isResticBusy`, is what holds an update back. Installing quits
+    /// Keelhaven, and a restic it started would be left holding a lock on
+    /// the repository. `isResticBusy` alone has gaps: it is false between a
+    /// backup's success and the check chained onto it, and while a restore
+    /// runs, since restores never take a run state.
+    var installMustWait: Bool {
+        isResticBusy || resticRunsInFlight > 0
+    }
+
+    /// Starts restic work in a task that holds updates back until it ends.
+    /// Counted at once, not when the task first runs, so an install asked
+    /// for in between cannot slip through.
+    @discardableResult
+    func resticTask(_ work: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        resticRunsInFlight += 1
+        return Task { @MainActor in
+            await work()
+            self.resticRunsInFlight -= 1
+        }
+    }
+
+    /// Runs restic work in place, holding updates back until it ends.
+    func whileResticRuns<T>(_ work: () async throws -> T) async rethrows -> T {
+        resticRunsInFlight += 1
+        defer { resticRunsInFlight -= 1 }
+        return try await work()
+    }
+
     private func runDuePlans() {
         guard !isResticBusy else { return }
         let now = Date()
@@ -292,7 +337,10 @@ final class AppState {
         }
 
         runStates[plan.id] = .running(progress: nil, bytesDone: nil)
-        backupTasks[plan.id] = Task {
+        // The whole chain, not only the backup: its row reads `succeeded`
+        // while the notification posts, before a due check or retention
+        // pass starts.
+        backupTasks[plan.id] = resticTask {
             await self.performBackup(plan, binaryURL: binaryURL)
             self.backupTasks[plan.id] = nil
         }
@@ -471,7 +519,7 @@ final class AppState {
             runStates[plan.id] = .failed(ResticError.binaryNotFound.localizedDescription)
             return
         }
-        Task {
+        resticTask {
             await self.performCheck(plan, binaryURL: binaryURL)
         }
     }
@@ -611,7 +659,7 @@ final class AppState {
             return
         }
         runStates[plan.id] = .unlocking
-        Task {
+        resticTask { [self] in
             do {
                 let credentials = try credentials(for: plan)
                 let runner = ResticRunner(binaryURL: binaryURL)

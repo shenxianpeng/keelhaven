@@ -69,18 +69,20 @@ final class Updater: NSObject, SPUUpdaterDelegate, SPUStandardUserDriverDelegate
         }
     }
 
-    // MARK: - Never mid-backup
+    // MARK: - Never while restic runs
 
     /// Installing quits Keelhaven, which would leave a restic process
     /// running with nobody to record its result, or hold a repository lock
-    /// open. Wait for it to finish instead.
+    /// open. Wait for it to finish instead: any restic, not only a backup,
+    /// and the check or retention pass chained onto one too
+    /// (`AppState.installMustWait`).
     nonisolated func updater(
         _ updater: SPUUpdater,
         shouldPostponeRelaunchForUpdate item: SUAppcastItem,
         untilInvokingBlock installHandler: @escaping () -> Void
     ) -> Bool {
         MainActor.assumeIsolated {
-            guard let appState, appState.isResticBusy else { return false }
+            guard let appState, appState.installMustWait else { return false }
             pendingInstall = installHandler
             appState.updateWaitsForRestic = true
             installWhenResticIsIdle()
@@ -90,14 +92,14 @@ final class Updater: NSObject, SPUUpdaterDelegate, SPUStandardUserDriverDelegate
 
     private func installWhenResticIsIdle() {
         guard let appState, let install = pendingInstall else { return }
-        guard appState.isResticBusy else {
+        guard appState.installMustWait else {
             pendingInstall = nil
             appState.updateWaitsForRestic = false
             install()
             return
         }
         withObservationTracking {
-            _ = appState.isResticBusy
+            _ = appState.installMustWait
         } onChange: {
             // onChange fires before the new value is stored: look again on
             // the next turn, when it is.
