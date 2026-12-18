@@ -72,7 +72,7 @@ landing:
       items:
         - Encrypts with a password kept in your Keychain
         - Stores only what changed since last time
-        - Runs hourly, daily or weekly, at your time
+        - Runs every few hours, daily or weekly, at your time
         - Verifies the repository, weekly by default
     arrows: [your files, encrypted]
     storage:
