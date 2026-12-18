@@ -59,7 +59,7 @@ struct EditPlanWindowView: View {
 
                     Text("Schedule")
                         .font(.headline)
-                    ScheduleEditor(kind: $model.scheduleKind, dailyTime: $model.dailyTime, weekday: $model.weekday)
+                    ScheduleEditor(kind: $model.scheduleKind, dailyTime: $model.dailyTime, weekday: $model.weekday, hours: $model.hourInterval)
 
                     VerificationSection(cadence: $model.options.checkCadence)
 

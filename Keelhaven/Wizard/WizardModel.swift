@@ -22,6 +22,7 @@ enum DestinationType: String, CaseIterable, Identifiable {
 
 enum ScheduleKind: String, CaseIterable, Identifiable {
     case hourly
+    case everyFewHours
     case daily
     case weekly
 
@@ -30,6 +31,7 @@ enum ScheduleKind: String, CaseIterable, Identifiable {
     var localizedTitle: String {
         switch self {
         case .hourly: return String(localized: "Every hour")
+        case .everyFewHours: return String(localized: "Every few hours")
         case .daily: return String(localized: "Every day")
         case .weekly: return String(localized: "Every week")
         }
@@ -139,6 +141,7 @@ final class WizardModel {
     var dailyTime = Calendar.current.date(bySettingHour: 21, minute: 0, second: 0, of: Date()) ?? Date()
     /// Calendar weekday (1 = Sunday); defaults to the region's first weekday.
     var weekday = Calendar.current.firstWeekday
+    var hourInterval = Schedule.defaultHourInterval
 
     var isCreating = false
     var creationError: String?
@@ -368,7 +371,7 @@ final class WizardModel {
     func buildDraft() -> PlanDraft {
         let destination = currentDestination
 
-        let schedule = Schedule(kind: scheduleKind, dailyTime: dailyTime, weekday: weekday)
+        let schedule = Schedule(kind: scheduleKind, dailyTime: dailyTime, weekday: weekday, hours: hourInterval)
 
         let trimmedName = name.trimmingCharacters(in: .whitespaces)
         return PlanDraft(
@@ -420,6 +423,7 @@ final class WizardModel {
         scheduleKind = fresh.scheduleKind
         dailyTime = fresh.dailyTime
         weekday = fresh.weekday
+        hourInterval = fresh.hourInterval
         isCreating = fresh.isCreating
         creationError = fresh.creationError
         lastAutofilledName = fresh.lastAutofilledName
@@ -458,6 +462,7 @@ final class WizardModel {
         scheduleKind = components.kind
         dailyTime = components.dailyTime
         weekday = components.weekday
+        hourInterval = components.hours
         options.load(from: plan)
         switch plan.destination {
         case .local(let path):
