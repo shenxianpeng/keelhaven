@@ -60,7 +60,7 @@ targets:
         # The feed is written and signed by Scripts/make-appcast.sh; the
         # private half of this key signs it, and every update with it.
         SUFeedURL: https://keelhaven.app/appcast.xml
-        SUPublicEDKey: PUBLIC_KEY_PLACEHOLDER
+        SUPublicEDKey: 1vmg9CXsgiyZ4ZQslV7O1WMWtNIBetgGXBsZYjFL5aw=
         SURequireSignedFeed: true
         SUVerifyUpdateBeforeExtraction: true
         SUAllowsPackageUpdates: false
