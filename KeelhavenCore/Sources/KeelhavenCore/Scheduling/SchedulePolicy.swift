@@ -11,6 +11,10 @@ public enum SchedulePolicy {
         switch schedule {
         case .hourly:
             return reference.addingTimeInterval(3600)
+        case .everyHours(let hours):
+            // At least an hour: a 0 in a hand-edited plans file must not mean
+            // "back up on every tick".
+            return reference.addingTimeInterval(TimeInterval(max(hours, 1)) * 3600)
         case .daily(let hour, let minute):
             var components = DateComponents()
             components.hour = hour

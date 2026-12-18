@@ -116,6 +116,16 @@
         }
       }
     },
+    "%lld hours": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 小时"
+          }
+        }
+      }
+    },
     "%lld new files and %lld changed, about %@ to store.": {
       "localizations": {
         "en": {
@@ -1083,6 +1093,26 @@
         }
       }
     },
+    "Every": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每"
+          }
+        }
+      }
+    },
+    "Every %lld hours": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每 %lld 小时"
+          }
+        }
+      }
+    },
     "Every day": {
       "localizations": {
         "zh-Hans": {
@@ -1273,12 +1303,32 @@
         }
       }
     },
+    "hour": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小时"
+          }
+        }
+      }
+    },
     "How often should it run?": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "多久备份一次？"
+          }
+        }
+      }
+    },
+    "Interval": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "间隔"
           }
         }
       }
