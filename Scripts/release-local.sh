@@ -77,13 +77,15 @@ echo "Building Keelhaven $VERSION (universal)..."
 xcodegen generate
 # Same build settings as the workflow: identity "-" is ad-hoc (arm64 refuses
 # entirely unsigned binaries), and a Developer ID build drops the ad-hoc-only
-# disable-library-validation entitlement. The build number is the
+# disable-library-validation entitlement and Xcode's injected get-task-allow,
+# which notarization refuses. The build number is the
 # commit count, as in the workflow: in-app updates compare build numbers.
 # netrc: resolving Sparkle's binary otherwise asks the keychain for GitHub
 # credentials it does not need, and waits on that dialog.
 if [[ -n "$SIGN_ID" ]]; then
     SIGN_SETTINGS=(CODE_SIGN_IDENTITY="$SIGN_ID" DEVELOPMENT_TEAM="$TEAM_ID"
-        OTHER_CODE_SIGN_FLAGS=--timestamp CODE_SIGN_ENTITLEMENTS=)
+        OTHER_CODE_SIGN_FLAGS=--timestamp CODE_SIGN_ENTITLEMENTS=
+        CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO)
 else
     SIGN_SETTINGS=(CODE_SIGN_IDENTITY=-)
 fi

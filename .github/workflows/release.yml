@@ -171,12 +171,17 @@ jobs:
             echo "flags=--timestamp" >> "$GITHUB_OUTPUT"
             # No entitlements: disable-library-validation is only there
             # because an ad-hoc build has no team to match Sparkle's
-            # framework against. Signed by our team, both match.
+            # framework against. Signed by our team, both match. No injected
+            # get-task-allow either: notarization refuses a debuggable app.
             echo "entitlements=" >> "$GITHUB_OUTPUT"
+            echo "inject=NO" >> "$GITHUB_OUTPUT"
           else
             echo "identity=-" >> "$GITHUB_OUTPUT"
             echo "flags=" >> "$GITHUB_OUTPUT"
-            echo "entitlements=Keelhaven/Keelhaven.entitlements" >> "$GITHUB_OUTPUT"
+            echo "inject=YES" >> "$GITHUB_OUTPUT"
+            # Absolute: a command-line setting reaches every target, the SwiftPM
+            # resource bundles included, and a relative path breaks those.
+            echo "entitlements=$GITHUB_WORKSPACE/Keelhaven/Keelhaven.entitlements" >> "$GITHUB_OUTPUT"
           fi
 
       # The team ID is a secret, so it reaches xcodebuild through the
@@ -192,6 +197,7 @@ jobs:
           SIGN_IDENTITY: ${{ steps.signing.outputs.identity }}
           SIGN_FLAGS: ${{ steps.signing.outputs.flags }}
           SIGN_ENTITLEMENTS: ${{ steps.signing.outputs.entitlements }}
+          SIGN_INJECT: ${{ steps.signing.outputs.inject }}
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           # Not plain VERSION: every name here lands in xcodebuild's whole
           # environment, where a build phase could pick it up as $(VERSION).
@@ -208,6 +214,7 @@ jobs:
           DEVELOPMENT_TEAM="$TEAM_ID"
           OTHER_CODE_SIGN_FLAGS="$SIGN_FLAGS"
           CODE_SIGN_ENTITLEMENTS="$SIGN_ENTITLEMENTS"
+          CODE_SIGN_INJECT_BASE_ENTITLEMENTS="$SIGN_INJECT"
           MARKETING_VERSION="$APP_VERSION"
           CURRENT_PROJECT_VERSION="$(git rev-list --count HEAD)"
           ARCHS="arm64 x86_64"

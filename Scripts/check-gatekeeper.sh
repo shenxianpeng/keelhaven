@@ -27,6 +27,16 @@ echo "$VERDICT"
 [[ "$VERDICT" == *"source=Notarized Developer ID"* ]] || { echo "Accepted, but not as notarized" >&2; exit 1; }
 xcrun stapler validate "$APP"
 
+# Notarization refuses a debuggable app, and an ad-hoc-only entitlement
+# has no business in a signed one.
+ENTITLEMENTS=$(codesign -d --entitlements - --xml "$APP" 2>/dev/null || true)
+for key in com.apple.security.get-task-allow com.apple.security.cs.disable-library-validation; do
+    if [[ "$ENTITLEMENTS" == *"$key"* ]]; then
+        echo "The app still carries $key" >&2
+        exit 1
+    fi
+done
+
 # Every executable inside — restic, Sparkle's helpers — must carry the same
 # team as the app, or the hardened runtime refuses to load or launch it.
 TEAM=$(codesign -dv "$APP" 2>&1 | sed -n 's/^TeamIdentifier=//p')
