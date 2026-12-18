@@ -18,7 +18,7 @@ test: ## Run KeelhavenCore tests (incl. the real-restic integration suite)
 test-app: restic ## Run the app's own tests (menu bar panel); never launches Keelhaven
 	xcodegen generate
 	xcodebuild test -project Keelhaven.xcodeproj -scheme KeelhavenTests \
-		-derivedDataPath build CODE_SIGNING_ALLOWED=NO
+		-derivedDataPath build -packageAuthorizationProvider netrc CODE_SIGNING_ALLOWED=NO
 
 bench-remote: ## Measure restic ls latency against S3/SFTP at injected round trips
 	./Scripts/bench-remote-ls.sh
@@ -29,7 +29,7 @@ restic: ## Vendor the universal restic binary that gets bundled into the app
 build: restic ## Build a Release Keelhaven.app from the working tree
 	xcodegen generate
 	xcodebuild -project Keelhaven.xcodeproj -scheme Keelhaven \
-		-configuration Release -derivedDataPath build build
+		-configuration Release -derivedDataPath build -packageAuthorizationProvider netrc build
 
 dmg: build ## Package the Release build into Keelhaven.dmg (ad-hoc signed locally)
 	./Scripts/make-dmg.sh

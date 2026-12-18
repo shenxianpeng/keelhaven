@@ -342,6 +342,13 @@ const releases = computed(
 能，两种方式，装的都是下载按钮那个 DMG。有 Homebrew：`brew install --cask shenxianpeng/tap/keelhaven`，以后 `brew upgrade` 自动跟进新版本。没有：`curl -fsSL https://keelhaven.app/install.sh | bash` 下载最新版并拷进「应用程序」。[脚本](https://github.com/shenxianpeng/keelhaven/blob/main/site/public/install.sh)就一页 shell，不放心可以先看一遍。
 
 </FaqItem>
+<FaqItem question="怎么更新 Keelhaven？">
+
+从 0.9.8 起，在应用里就能更新。Keelhaven 每天去 keelhaven.app 查一次，有新版本时，菜单栏面板里会多出一行提示。点它可以看到新版本并安装；也可以随时在 **关于 Keelhaven › 检查更新…** 里手动检查。不经你同意不会安装，正在备份的话，会等备份结束再装。每个更新都必须带有 Keelhaven 自己的签名，被篡改过的下载会被拒绝。
+
+0.9.8 之前的版本没法自己更新：从这个页面再下载一次新版本，用 Homebrew 装的运行 `brew upgrade` 即可。另外，在发行版用上 Developer ID 签名之前，每次更新后 macOS 都会收回「完全磁盘访问权限」，需要按「备份失败，说有文件读不到，怎么办？」里说的重新给一次。
+
+</FaqItem>
 <FaqItem question="为什么不上 Mac App Store？">
 
 App Store 要求应用跑在沙盒里，而备份引擎得读你指定的任意文件夹、连网络和 SSH。反过来，待在沙盒之外也意味着你可以给它「完全磁盘访问权限」——macOS 要求任何 App 读取桌面、文稿、下载之前必须先拿到的那项授权。Keelhaven 开着强化运行时（hardened runtime），只是不走商店；Beta 期间也还没公证，所以第一次打开要[多点一次确认](#faq)。

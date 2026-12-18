@@ -227,8 +227,8 @@ when you set this up gets no build until its next push. Pushes to
 `main` also deploy to the worker's production URL, which is harmless and
 unused — do not attach the custom domain to it.
 
-Two things look broken on a preview and aren't. `/latest.json` and
-`/downloads/` 404, because `Scripts/deploy-site.sh` mirrors those into
+Two things look broken on a preview and aren't. `/latest.json`,
+`/appcast.xml` and `/downloads/` 404, because `Scripts/deploy-site.sh` mirrors those into
 `site/public/` only for the real deploy; the download button falls back to
 the GitHub Releases page, as designed. And Google Analytics still loads,
 so preview traffic shows up in the same property as the live site.

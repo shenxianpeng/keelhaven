@@ -161,7 +161,10 @@ struct WizardWindowView: View {
             return
         }
         Task {
-            if await model.verifyExistingRepositoryPassword(binaryURL: binaryURL) {
+            let opened = await appState.whileResticRuns {
+                await model.verifyExistingRepositoryPassword(binaryURL: binaryURL)
+            }
+            if opened {
                 model.step += 1
             }
         }

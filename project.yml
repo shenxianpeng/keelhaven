@@ -7,6 +7,11 @@ options:
 packages:
   KeelhavenCore:
     path: KeelhavenCore
+  # In-app updates (issue #111). Pinned exactly, like restic: an update to
+  # the updater is a change of its own, reviewed on its own.
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.11.0
 targets:
   Keelhaven:
     type: application
@@ -29,6 +34,15 @@ targets:
             destination: resources
     dependencies:
       - package: KeelhavenCore
+      - package: Sparkle
+    # Generated like Info.plist. Hardened runtime only loads libraries
+    # signed by the app's own team, and an ad-hoc build has none, so dyld
+    # refused Sparkle.framework at launch. Drop this once releases are
+    # Developer ID signed (docs/RELEASING.md).
+    entitlements:
+      path: Keelhaven/Keelhaven.entitlements
+      properties:
+        com.apple.security.cs.disable-library-validation: true
     info:
       path: Keelhaven/Info.plist
       properties:
@@ -42,6 +56,18 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: en
         CFBundleLocalizations: [en, zh-Hans]
+        # Sparkle (Keelhaven/Services/Updater.swift, docs/RELEASING.md).
+        # The feed is written and signed by Scripts/make-appcast.sh; the
+        # private half of this key signs it, and every update with it.
+        SUFeedURL: https://keelhaven.app/appcast.xml
+        SUPublicEDKey: PUBLIC_KEY_PLACEHOLDER
+        SURequireSignedFeed: true
+        SUVerifyUpdateBeforeExtraction: true
+        SUAllowsPackageUpdates: false
+        # Checks daily without asking first, as the app always has; installs
+        # only when the user says so (see Updater for why).
+        SUEnableAutomaticChecks: true
+        SUAllowsAutomaticUpdates: false
     settings:
       base:
         SWIFT_VERSION: "5.0"
@@ -98,6 +124,7 @@ targets:
       - KeelhavenTests
     dependencies:
       - package: KeelhavenCore
+      - package: Sparkle
     settings:
       base:
         SWIFT_VERSION: "5.0"

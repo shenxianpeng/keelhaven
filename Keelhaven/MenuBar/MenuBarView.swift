@@ -61,11 +61,15 @@ struct MenuBarView: View {
                     .foregroundStyle(.red)
             }
 
-            if let update = appState.availableUpdate {
+            if appState.updateWaitsForRestic {
+                Label("The update installs when restic is done", systemImage: "clock.arrow.circlepath")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            } else if let version = appState.availableUpdateVersion {
                 Button {
-                    NSWorkspace.shared.open(update.dmgURL)
+                    appState.checkForUpdates()
                 } label: {
-                    Label(String(localized: "New version \(update.version) available"), systemImage: "arrow.down.circle.fill")
+                    Label(String(localized: "New version \(version) available"), systemImage: "arrow.down.circle.fill")
                         .font(.callout)
                         .foregroundStyle(.blue)
                 }

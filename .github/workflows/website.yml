@@ -99,6 +99,13 @@ jobs:
             gh release download "$TAG" --repo shenxianpeng/keelhaven --pattern '*.dmg' --dir site/public/downloads --clobber
           fi
           printf '{"version": "%s", "dmgURL": "https://keelhaven.app/downloads/%s"}\n' "$VERSION" "$ASSET" > site/public/latest.json
+          # The signed feed in-app updates read, copied byte for byte: any
+          # change breaks its signature. Releases before Sparkle have none.
+          if jq -e '.assets[] | select(.name == "appcast.xml")' /tmp/release.json >/dev/null; then
+            gh release download "$TAG" --repo shenxianpeng/keelhaven --pattern appcast.xml --dir site/public --clobber
+          else
+            echo "::warning::Release $TAG has no appcast.xml — installed apps will not be offered it"
+          fi
       - name: Build site
         run: |
           npm ci --ignore-scripts --prefix site

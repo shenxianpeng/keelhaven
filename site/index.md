@@ -321,6 +321,13 @@ No. Everything Keelhaven needs ships inside the app bundle, including its backup
 Two ways, both installing the same DMG the download button serves. With Homebrew, `brew install --cask shenxianpeng/tap/keelhaven` — and `brew upgrade` picks up new releases. Without it, `curl -fsSL https://keelhaven.app/install.sh | bash` downloads the latest release and copies it into Applications; the [script](https://github.com/shenxianpeng/keelhaven/blob/main/site/public/install.sh) is a short, readable page of shell if you'd rather check it first.
 
 </FaqItem>
+<FaqItem question="How do I update Keelhaven?">
+
+From inside the app, from 0.9.8 on. Keelhaven checks keelhaven.app once a day, and when a new version is out, a line in the menu bar panel says so. Click it to see the new version and install it, or check any time with **About Keelhaven › Check for Updates…**. Nothing installs until you say so, and if a backup is running, the update waits for it to finish. Every update has to carry Keelhaven's own signature, so a download that was tampered with is refused.
+
+Versions before 0.9.8 can't update themselves: download the new version from this page once, or run `brew upgrade` if you installed with Homebrew. And until releases are Developer ID-signed, macOS takes Full Disk Access away after each update, so give it again as described under *A backup failed saying some files could not be read*.
+
+</FaqItem>
 <FaqItem question="Why isn't it on the Mac App Store?">
 
 App Store apps must run in the sandbox, and the backup engine needs to read the folders you point it at and open network and SSH connections. Running outside the sandbox is also what lets you grant it Full Disk Access — the permission macOS demands before any app may read Desktop, Documents or Downloads. Keelhaven ships with the hardened runtime enabled, just not through the store — and while in beta, without Apple notarisation, which is why the first launch asks for [one approval](#faq).
