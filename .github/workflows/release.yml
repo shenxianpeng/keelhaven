@@ -85,6 +85,15 @@ jobs:
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
+      # Signing without notarizing still trips Gatekeeper ("Apple could not
+      # verify…"), and notarizing an ad-hoc build is refused by Apple, so a
+      # half-configured set of secrets is a mistake: stop before building.
+      - name: Check the Apple secrets come as a pair
+        if: env.HAS_SIGNING != env.HAS_NOTARY
+        run: |
+          echo "::error::Developer ID signing secrets and notarization secrets must be set together (docs/RELEASING.md § Developer ID + notarization)" >&2
+          exit 1
+
       # A manual publish must not be able to release a side branch or reuse
       # a tag — a tag push proves both by existing.
       - name: Guard the manual publish
@@ -160,9 +169,19 @@ jobs:
           if [ "$HAS_SIGNING" = "true" ]; then
             echo "identity=Developer ID Application" >> "$GITHUB_OUTPUT"
             echo "flags=--timestamp" >> "$GITHUB_OUTPUT"
+            # No entitlements: disable-library-validation is only there
+            # because an ad-hoc build has no team to match Sparkle's
+            # framework against. Signed by our team, both match. No injected
+            # get-task-allow either: notarization refuses a debuggable app.
+            echo "entitlements=" >> "$GITHUB_OUTPUT"
+            echo "inject=NO" >> "$GITHUB_OUTPUT"
           else
             echo "identity=-" >> "$GITHUB_OUTPUT"
             echo "flags=" >> "$GITHUB_OUTPUT"
+            echo "inject=YES" >> "$GITHUB_OUTPUT"
+            # Absolute: a command-line setting reaches every target, the SwiftPM
+            # resource bundles included, and a relative path breaks those.
+            echo "entitlements=$GITHUB_WORKSPACE/Keelhaven/Keelhaven.entitlements" >> "$GITHUB_OUTPUT"
           fi
 
       # The team ID is a secret, so it reaches xcodebuild through the
@@ -177,6 +196,8 @@ jobs:
         env:
           SIGN_IDENTITY: ${{ steps.signing.outputs.identity }}
           SIGN_FLAGS: ${{ steps.signing.outputs.flags }}
+          SIGN_ENTITLEMENTS: ${{ steps.signing.outputs.entitlements }}
+          SIGN_INJECT: ${{ steps.signing.outputs.inject }}
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           # Not plain VERSION: every name here lands in xcodebuild's whole
           # environment, where a build phase could pick it up as $(VERSION).
@@ -192,52 +213,47 @@ jobs:
           CODE_SIGN_IDENTITY="$SIGN_IDENTITY"
           DEVELOPMENT_TEAM="$TEAM_ID"
           OTHER_CODE_SIGN_FLAGS="$SIGN_FLAGS"
+          CODE_SIGN_ENTITLEMENTS="$SIGN_ENTITLEMENTS"
+          CODE_SIGN_INJECT_BASE_ENTITLEMENTS="$SIGN_INJECT"
           MARKETING_VERSION="$APP_VERSION"
           CURRENT_PROJECT_VERSION="$(git rev-list --count HEAD)"
           ARCHS="arm64 x86_64"
           ONLY_ACTIVE_ARCH=NO
 
-      # Apple notarizes a zip/dmg, not a bare .app — the .app is what gets
-      # stapled afterward so Gatekeeper can check it offline.
+      # Apple notarizes a zip/dmg, not a bare .app: the script zips it,
+      # waits for Apple's verdict, then staples the ticket to the .app so
+      # Gatekeeper can check it offline. Shared with release-local.sh.
       - name: Notarize app
         if: env.HAS_NOTARY == 'true'
         env:
           AC_API_KEY_ID: ${{ secrets.AC_API_KEY_ID }}
           AC_API_ISSUER_ID: ${{ secrets.AC_API_ISSUER_ID }}
           AC_API_KEY_P8_BASE64: ${{ secrets.AC_API_KEY_P8_BASE64 }}
-        run: |
-          echo "$AC_API_KEY_P8_BASE64" | base64 --decode -o "$RUNNER_TEMP/AuthKey.p8"
-          ditto -c -k --keepParent \
-            build/Build/Products/Release/Keelhaven.app \
-            "$RUNNER_TEMP/Keelhaven-notarize.zip"
-          xcrun notarytool submit "$RUNNER_TEMP/Keelhaven-notarize.zip" \
-            --key "$RUNNER_TEMP/AuthKey.p8" \
-            --key-id "$AC_API_KEY_ID" \
-            --issuer "$AC_API_ISSUER_ID" \
-            --wait
-          xcrun stapler staple build/Build/Products/Release/Keelhaven.app
-          rm -f "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/Keelhaven-notarize.zip"
+        run: ./Scripts/notarize.sh build/Build/Products/Release/Keelhaven.app
 
+      # With Developer ID the DMG is signed too: Gatekeeper checks the disk
+      # image itself when it is opened, before it ever looks at the app.
       - name: Create DMG
+        env:
+          DMG_SIGN_IDENTITY: ${{ env.HAS_SIGNING == 'true' && 'Developer ID Application' || '' }}
         run: ./Scripts/make-dmg.sh build/Build/Products/Release/Keelhaven.app "Keelhaven-${{ steps.version.outputs.version }}.dmg"
 
-      # Notarize the DMG too — the .app inside is already stapled, but the
-      # DMG itself gets Gatekeeper-checked on first mount as well.
+      # Notarize the DMG too: the .app inside is already stapled, but the
+      # DMG itself gets Gatekeeper-checked on first mount as well. This is
+      # also the file Sparkle downloads for an in-app update.
       - name: Notarize and staple DMG
         if: env.HAS_NOTARY == 'true'
         env:
           AC_API_KEY_ID: ${{ secrets.AC_API_KEY_ID }}
           AC_API_ISSUER_ID: ${{ secrets.AC_API_ISSUER_ID }}
           AC_API_KEY_P8_BASE64: ${{ secrets.AC_API_KEY_P8_BASE64 }}
-        run: |
-          echo "$AC_API_KEY_P8_BASE64" | base64 --decode -o "$RUNNER_TEMP/AuthKey.p8"
-          xcrun notarytool submit "Keelhaven-${{ steps.version.outputs.version }}.dmg" \
-            --key "$RUNNER_TEMP/AuthKey.p8" \
-            --key-id "$AC_API_KEY_ID" \
-            --issuer "$AC_API_ISSUER_ID" \
-            --wait
-          xcrun stapler staple "Keelhaven-${{ steps.version.outputs.version }}.dmg"
-          rm -f "$RUNNER_TEMP/AuthKey.p8"
+        run: ./Scripts/notarize.sh "Keelhaven-${{ steps.version.outputs.version }}.dmg"
+
+      # Asks Gatekeeper the question a downloader's Mac will ask, so a
+      # release that would still say "Apple could not verify…" never ships.
+      - name: Check Gatekeeper accepts the release
+        if: env.HAS_NOTARY == 'true'
+        run: ./Scripts/check-gatekeeper.sh "Keelhaven-${{ steps.version.outputs.version }}.dmg"
 
       # The feed in-app updates read (issue #111), signed with the EdDSA key
       # whose public half is in the app's Info.plist. Without the key no

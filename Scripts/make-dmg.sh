@@ -4,6 +4,10 @@
 # app — ad-hoc-signed builds included, which is what public releases ship
 # until the optional Apple signing secrets exist (docs/RELEASING.md).
 #
+# With DMG_SIGN_IDENTITY set (a "Developer ID Application" identity in the
+# keychain), the disk image itself is signed too, as notarization expects
+# of a DMG that Gatekeeper checks when it is opened.
+#
 # Usage: make-dmg.sh [path-to-Keelhaven.app] [output.dmg]
 set -euo pipefail
 
@@ -33,5 +37,9 @@ hdiutil create \
     -fs HFS+ \
     -ov -format UDZO \
     "$OUT"
+
+if [[ -n "${DMG_SIGN_IDENTITY:-}" ]]; then
+    codesign --force --timestamp --sign "$DMG_SIGN_IDENTITY" "$OUT"
+fi
 
 echo "Created $OUT (Keelhaven $VERSION)"

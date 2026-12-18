@@ -95,6 +95,29 @@ targets:
           IDENTITY="${EXPANDED_CODE_SIGN_IDENTITY:--}"
           if [ -z "$IDENTITY" ]; then IDENTITY="-"; fi
           codesign --force --options runtime --timestamp --sign "$IDENTITY" "$BINARY"
+      # Notarization refuses any executable not signed with the app's
+      # Developer ID, the hardened runtime and a secure timestamp, and
+      # Sparkle ships helpers inside its framework that Xcode's embed step
+      # does not re-sign. Innermost first, the framework last, as Sparkle's
+      # docs list them; the app itself is signed after this by Xcode.
+      - name: Sign Sparkle's helpers
+        basedOnDependencyAnalysis: false
+        inputFiles:
+          - $(TARGET_BUILD_DIR)/$(FRAMEWORKS_FOLDER_PATH)/Sparkle.framework
+        script: |
+          FRAMEWORK="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH/Sparkle.framework"
+          [ -d "$FRAMEWORK" ] || exit 0
+          [ "${CODE_SIGNING_ALLOWED:-YES}" = "NO" ] && exit 0
+          IDENTITY="${EXPANDED_CODE_SIGN_IDENTITY:--}"
+          if [ -z "$IDENTITY" ]; then IDENTITY="-"; fi
+          sign() { codesign --force --options runtime --timestamp --sign "$IDENTITY" "$@"; }
+          B="$FRAMEWORK/Versions/B"
+          sign "$B/XPCServices/Installer.xpc"
+          # The downloader's entitlements (network client) are Sparkle's own.
+          sign --preserve-metadata=entitlements "$B/XPCServices/Downloader.xpc"
+          sign "$B/Autoupdate"
+          sign "$B/Updater.app"
+          sign "$FRAMEWORK"
       # Stamp the current git commit into Info.plist for the About window.
       # Runs before code signing, so the signature stays valid.
       - name: Embed git commit

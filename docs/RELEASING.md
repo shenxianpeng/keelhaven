@@ -134,9 +134,10 @@ Disk Access away, and a silent update would leave backups missing files with
 nobody the wiser. Ad-hoc signing is also why `project.yml` gives the app
 `com.apple.security.cs.disable-library-validation`: the hardened runtime
 loads only libraries signed by the app's own team, an ad-hoc build has no
-team, and dyld refused `Sparkle.framework` at launch. With Developer ID
-signing, drop the entitlement; automatic installs become worth considering
-then too.
+team, and dyld refused `Sparkle.framework` at launch. Developer ID builds
+leave the entitlement out on both release paths (`CODE_SIGN_ENTITLEMENTS=`):
+signed by our team, the app and Sparkle match. Automatic installs become
+worth considering once releases are signed.
 
 The build number is the commit count on both release paths, since Sparkle
 compares build numbers (`sparkle:version` against `CFBundleVersion`), not
@@ -185,17 +186,44 @@ the tap keeps working regardless.
 ## Optional upgrade: Developer ID + notarization
 
 An active [Apple Developer Program](https://developer.apple.com/programs/)
-membership ($99/year) buys warning-free first launches. Configure the two
-credentials below once and `release.yml` picks them up automatically on the
-next tag.
+membership ($99/year) buys warning-free first launches: no "Apple could not
+verify Keelhaven.app is free of malware", and Full Disk Access that survives
+updates. Set up the two credentials below once; both release paths pick them
+up on their own.
+
+What a signed release does, on either path:
+
+1. Builds with the Developer ID identity and `--timestamp`, without the
+   ad-hoc-only `disable-library-validation` entitlement. `project.yml`'s
+   post-build scripts sign the bundled `restic` and Sparkle's helpers
+   (`Installer.xpc`, `Downloader.xpc`, `Autoupdate`, `Updater.app`, then the
+   framework) with the same identity and the hardened runtime; Apple refuses
+   any nested executable that lacks either.
+2. `Scripts/notarize.sh` zips the app, submits it, waits for Apple's verdict
+   (printing Apple's log if it is not `Accepted`) and staples the ticket.
+3. `Scripts/make-dmg.sh` packages it and signs the DMG itself.
+4. `Scripts/notarize.sh` again, for the DMG: Gatekeeper checks the disk
+   image when it is opened, and it is also the file Sparkle downloads.
+5. `Scripts/check-gatekeeper.sh` asks `spctl` what a downloader's Mac will
+   ask, and checks every executable carries the app's team. A release that
+   would still warn stops here.
+6. `Scripts/make-appcast.sh` signs the DMG for Sparkle, after stapling,
+   which rewrites the bytes that signature covers.
+
+The release body then leaves out the first-launch note.
 
 ### 1. Developer ID Application certificate
 
+Only the Account Holder can create one.
+
 1. Xcode → Settings → Accounts → your team → **Manage Certificates** → **+**
-   → **Developer ID Application**. (Or via developer.apple.com → Certificates.)
+   → **Developer ID Application**. (Or via developer.apple.com → Certificates,
+   with a CSR from Keychain Access.)
 2. In Keychain Access, find the new certificate under **login**, expand it,
    select **both** the certificate and its private key, right-click →
-   **Export 2 items…** → save as a `.p12`, set an export password.
+   **Export 2 items…** → save as a `.p12`, set an export password. Keep the
+   `.p12` somewhere safe and offline; it is the only copy of the private key
+   outside this Mac.
 3. Base64-encode it for GitHub Secrets:
    ```bash
    base64 -i DeveloperIDApplication.p12 | pbcopy
@@ -205,8 +233,11 @@ next tag.
    - `DEVELOPER_ID_CERT_PASSWORD` — the export password you set
    - `CI_KEYCHAIN_PASSWORD` — any random string; it only protects a
      throwaway keychain that exists for the length of one job
-   - `APPLE_TEAM_ID` — your 10-character Team ID, shown next to the
-     certificate in Xcode/developer.apple.com
+   - `APPLE_TEAM_ID` — your 10-character Team ID, shown on
+     developer.apple.com → Membership details
+
+`release-local.sh` needs nothing more: it finds the identity in the login
+keychain and reads the Team ID from its name.
 
 ### 2. App Store Connect API key (for notarization)
 
@@ -215,7 +246,7 @@ key is preferred over an Apple ID + app-specific password: it doesn't expire,
 doesn't need 2FA, and can be scoped tightly.
 
 1. [appstoreconnect.apple.com](https://appstoreconnect.apple.com) → Users
-   and Access → Integrations → **Keys** → **+**. Role: **Developer** is
+   and Access → Integrations → **Team Keys** → **+**. Role: **Developer** is
    enough for notarization.
 2. Download the `.p8` **immediately** — App Store Connect only lets you
    download it once.
@@ -223,12 +254,26 @@ doesn't need 2FA, and can be scoped tightly.
    - `AC_API_KEY_ID` — the Key ID shown next to it
    - `AC_API_ISSUER_ID` — the Issuer ID at the top of the Keys page
    - `AC_API_KEY_P8_BASE64` — `base64 -i AuthKey_XXXXXXXXXX.p8 | pbcopy`
+4. For `release-local.sh`, save the same key once as a keychain profile:
+   ```bash
+   xcrun notarytool store-credentials keelhaven-notary \
+     --key AuthKey_XXXXXXXXXX.p8 --key-id XXXXXXXXXX --issuer <Issuer ID>
+   ```
+   Another name works too, passed as `NOTARY_PROFILE`.
 
 The workflow keys off which secrets exist: `DEVELOPER_ID_CERT_P12_BASE64`
-enables Developer ID signing, `AC_API_KEY_ID` enables the two notarization
-steps and drops the first-launch note from the release body. Set both
-groups together — notarizing an ad-hoc-signed build would just fail at
-Apple's end.
+enables Developer ID signing, `AC_API_KEY_ID` enables notarization. Set
+both groups together: the workflow stops at once if only one is there, since
+a signed but unnotarized app still shows the warning and Apple refuses to
+notarize an ad-hoc one. `release-local.sh` likewise stops if it finds the
+identity but not the profile; `KEELHAVEN_ADHOC=1` forces an ad-hoc release.
+
+### After the first notarized release
+
+The first-launch walkthrough in the site FAQ (en + zh), the README and
+`Scripts/first-launch-note.md` describes unsigned builds; reword it to say
+releases from that version on open without a prompt, and that Full Disk
+Access survives updates.
 
 ## Troubleshooting
 
@@ -241,6 +286,10 @@ Apple's end.
   (the workflow log prints the submission ID) to see which binary inside the
   bundle failed Apple's checks — almost always a missing hardened-runtime
   entitlement or a nested executable signed without `--timestamp`.
+  `Scripts/notarize.sh` prints that log itself when Apple says no.
+- **`check-gatekeeper.sh` names a file "signed by team ''"** — a nested
+  executable kept another signature. Sign it in a `project.yml` post-build
+  script, like restic and Sparkle's helpers.
 - **Testing locally without secrets**: `make dmg` still works — it packages
   whatever's in `build/Build/Products/Release/`, which is ad-hoc-signed just
   like an unsigned CI release build. Good enough for checking the DMG
