@@ -21,8 +21,8 @@ enum DestinationType: String, CaseIterable, Identifiable {
 }
 
 enum ScheduleKind: String, CaseIterable, Identifiable {
+    /// Every N hours, N from `Schedule.hourIntervals`; N = 1 is every hour.
     case hourly
-    case everyFewHours
     case daily
     case weekly
 
@@ -31,7 +31,6 @@ enum ScheduleKind: String, CaseIterable, Identifiable {
     var localizedTitle: String {
         switch self {
         case .hourly: return String(localized: "Every hour")
-        case .everyFewHours: return String(localized: "Every few hours")
         case .daily: return String(localized: "Every day")
         case .weekly: return String(localized: "Every week")
         }

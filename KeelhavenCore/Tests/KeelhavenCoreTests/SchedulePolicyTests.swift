@@ -64,8 +64,21 @@ final class SchedulePolicyTests: XCTestCase {
     }
 
     func testHourIntervalsAllDivideADay() {
-        XCTAssertEqual(Schedule.hourIntervals, [2, 3, 4, 6, 8, 12])
+        XCTAssertEqual(Schedule.hourIntervals, [1, 2, 3, 4, 6, 8, 12])
         XCTAssertTrue(Schedule.hourIntervals.allSatisfy { 24 % $0 == 0 })
+    }
+
+    /// One hour stays `.hourly`, which 0.9.7 and earlier can read.
+    func testEveryOneHourIsStoredAsHourly() {
+        XCTAssertEqual(Schedule(everyHours: 1), .hourly)
+        XCTAssertEqual(Schedule(everyHours: 4), .everyHours(4))
+    }
+
+    func testHourInterval() {
+        XCTAssertEqual(Schedule.hourly.hourInterval, 1)
+        XCTAssertEqual(Schedule.everyHours(6).hourInterval, 6)
+        XCTAssertNil(Schedule.daily(hour: 21, minute: 0).hourInterval)
+        XCTAssertNil(Schedule.weekly(weekday: 1, hour: 21, minute: 0).hourInterval)
     }
 
     func testDailyNextRunLaterSameDay() {

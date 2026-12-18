@@ -1093,6 +1093,16 @@
         }
       }
     },
+    "Every": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每"
+          }
+        }
+      }
+    },
     "Every %lld hours": {
       "localizations": {
         "zh-Hans": {
@@ -1119,16 +1129,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "每天 %@"
-          }
-        }
-      }
-    },
-    "Every few hours": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "每隔几小时"
           }
         }
       }
@@ -1299,6 +1299,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "主机"
+          }
+        }
+      }
+    },
+    "hour": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小时"
           }
         }
       }
