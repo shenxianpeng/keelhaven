@@ -208,6 +208,11 @@ I’ve already set up Keelhaven for a few family members, too. Deduplication acr
 You’ve made an incredible app that is letting me replace Arq.
 
 </VoiceCard>
+<VoiceCard name="Mike" handle="@mike4president" source="GitHub" href="https://github.com/shenxianpeng/keelhaven/issues/105#issuecomment-7701165212">
+
+I especially appreciate how lightweight it is and how quietly it runs in the background on my Mac.
+
+</VoiceCard>
 </div>
 
 </LandingSection>

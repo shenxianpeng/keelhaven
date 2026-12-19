@@ -229,6 +229,11 @@ const releases = computed(
 你做的这款应用太棒了，让我能换掉 Arq。
 
 </VoiceCard>
+<VoiceCard name="Mike" handle="@mike4president" source="GitHub" href="https://github.com/shenxianpeng/keelhaven/issues/105#issuecomment-7701165212" note="译自英文">
+
+我特别喜欢它这么轻巧，在 Mac 后台安安静静地运行。
+
+</VoiceCard>
 </div>
 
 </LandingSection>
