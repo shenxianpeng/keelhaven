@@ -68,6 +68,11 @@ final class AppState {
     @ObservationIgnored private let historyStore: RunHistoryStore
     @ObservationIgnored private let scheduler = SchedulerService()
     @ObservationIgnored private var wakeObserver: NSObjectProtocol?
+    @ObservationIgnored private var mountObserver: NSObjectProtocol?
+    /// Failed plans whose drive has just come back: due now, whatever their
+    /// retry time says. Kept until the run starts, since another plan may be
+    /// using restic when the drive appears.
+    @ObservationIgnored private var retryNow: Set<UUID> = []
     /// Only a bootstrapped app checks for updates; tests never do.
     @ObservationIgnored private var updater: Updater?
     /// The task behind each running backup, kept so the row's Stop button
@@ -131,6 +136,17 @@ final class AppState {
         ) { [weak self] _ in
             Task { @MainActor in
                 self?.runDuePlans()
+            }
+        }
+
+        mountObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didMountNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let volume = notification.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL else { return }
+            Task { @MainActor in
+                self?.volumeMounted(at: volume.path)
             }
         }
 
@@ -324,9 +340,18 @@ final class AppState {
     private func runDuePlans() {
         guard !isResticBusy else { return }
         let now = Date()
-        if let due = plans.first(where: { SchedulePolicy.isDue($0, now: now) }) {
+        if let due = plans.first(where: { retryNow.contains($0.id) || SchedulePolicy.isDue($0, now: now) }) {
             runBackup(due)
         }
+    }
+
+    /// A drive was plugged in or a share connected: plans waiting to retry
+    /// that use it run now rather than at their next attempt.
+    func volumeMounted(at path: String) {
+        for plan in plans where plan.lastRun?.retryAt != nil && plan.usesVolume(at: path) {
+            retryNow.insert(plan.id)
+        }
+        runDuePlans()
     }
 
     func runBackup(_ plan: BackupPlan) {
@@ -336,6 +361,7 @@ final class AppState {
             return
         }
 
+        retryNow.remove(plan.id)
         runStates[plan.id] = .running(progress: nil, bytesDone: nil)
         // The whole chain, not only the backup: its row reads `succeeded`
         // while the notification posts, before a due check or retention
@@ -474,7 +500,7 @@ final class AppState {
         } catch {
             let resticError = error as? ResticError
             let message = resticError?.localizedDescription ?? error.localizedDescription
-            let record = BackupRunRecord(
+            let failure = BackupRunRecord(
                 date: startedAt,
                 success: false,
                 // Only non-nil when restic stored a snapshot and *then* failed —
@@ -483,6 +509,12 @@ final class AppState {
                 // restore window warn instead of offering it as an ordinary one.
                 snapshotID: summary?.snapshotID,
                 errorMessage: message
+            )
+            let record = RetryPolicy.schedulingRetry(
+                for: failure,
+                after: resticError,
+                previous: plans.first { $0.id == plan.id }?.lastRun,
+                now: Date()
             )
             await finishRun(plan, record: record)
             if case .someSourcesUnreadable(let paths, let total, let detail)? = resticError {
@@ -496,7 +528,11 @@ final class AppState {
                     ? .failedLocked(message)
                     : .failed(message)
             }
-            await NotificationService.postBackupFailed(planName: plan.name, message: message)
+            // Only the first failure in a row notifies: a drive that stays
+            // unplugged would repeat it every hour. The row stays red.
+            if record.failedAttempts ?? 1 == 1 {
+                await NotificationService.postBackupFailed(planName: plan.name, message: message)
+            }
         }
     }
 
@@ -505,7 +541,12 @@ final class AppState {
             plans[index].lastRun = record
         }
         try? await planStore.save(plans)
-        try? await historyStore.append(record, planID: plan.id)
+        // A retry that failed again and stored nothing stays out of the
+        // history. It is capped, and hourly retries would push out the runs
+        // the restore window needs to warn about incomplete snapshots.
+        if record.failedAttempts ?? 1 == 1 || record.snapshotID != nil {
+            try? await historyStore.append(record, planID: plan.id)
+        }
     }
 
     // MARK: - Repository checks

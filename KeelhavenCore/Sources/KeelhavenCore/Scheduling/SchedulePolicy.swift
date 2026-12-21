@@ -41,7 +41,8 @@ public enum SchedulePolicy {
 
     /// When this plan's next backup is expected, from one anchor rule:
     ///
-    /// - it has run before → the first scheduled time after that run;
+    /// - it has run before → the first scheduled time after that run, or the
+    ///   retry `RetryPolicy` set after a failure, whichever comes first;
     /// - never run, created to start right away → `createdAt`, i.e. already
     ///   past, so it is due the moment the plan exists;
     /// - never run, created to wait → the first scheduled time after
@@ -59,7 +60,8 @@ public enum SchedulePolicy {
                 ? plan.createdAt
                 : nextRun(for: plan.schedule, after: plan.createdAt, calendar: calendar)
         }
-        return nextRun(for: plan.schedule, after: lastRunDate, calendar: calendar)
+        let scheduled = nextRun(for: plan.schedule, after: lastRunDate, calendar: calendar)
+        return min(scheduled, plan.lastRun?.retryAt ?? scheduled)
     }
 
     /// A plan is due once its expected next run is in the past. Missed runs
