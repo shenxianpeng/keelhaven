@@ -42,7 +42,7 @@ class RealResticTestCase: XCTestCase {
             destination: .local(path: drive.appendingPathComponent("repository").path),
             schedule: .weekly(weekday: 1, hour: 21, minute: 0), checkCadence: .off
         )
-        let password = "correct horse battery staple"
+        let password = UUID().uuidString
         try keychain.setSecret(password, account: KeychainAccount.repositoryPassword(planID: plan.id))
         _ = try await ResticRunner(binaryURL: restic).run(
             .initRepository, destination: plan.destination,
