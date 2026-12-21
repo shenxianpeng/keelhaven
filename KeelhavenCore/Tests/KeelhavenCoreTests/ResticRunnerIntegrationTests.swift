@@ -160,6 +160,51 @@ final class ResticRunnerIntegrationTests: XCTestCase {
         }
     }
 
+    /// Retention that must spare one snapshot, against the real restic.
+    func testRetentionSparesTheSnapshotItMustKeep() async throws {
+        guard let binary = IntegrationTestSupport.locateRestic() else {
+            throw XCTSkip("restic is not installed; run: brew install restic")
+        }
+        let source = workDirectory.appendingPathComponent("src", isDirectory: true)
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        let destination = Destination.local(path: workDirectory.appendingPathComponent("repo").path)
+        let credentials = RepoCredentials(repositoryPassword: "integration-test-password")
+        let runner = ResticRunner(binaryURL: binary)
+        _ = try await runner.run(
+            .initRepository, destination: destination, credentials: credentials, decoding: ResticInitResult.self
+        )
+
+        var ids: [String] = []
+        for round in 1...4 {
+            try Data("round \(round)".utf8).write(to: source.appendingPathComponent("file.txt"))
+            let events = runner.backupStream(
+                .backup(sources: [source.path], excludes: [], tag: ResticCommand.snapshotTags(planID: planID), performance: .off, options: .off),
+                destination: destination, credentials: credentials
+            )
+            for try await event in events {
+                if case .summary(let summary) = event { ids.append(try XCTUnwrap(summary.snapshotID)) }
+            }
+        }
+
+        func keepLast(sparing id: String?) async throws -> Set<String> {
+            try await runner.applyRetention(
+                planID: planID, retention: .lastN(1), performance: .off, mustKeep: id,
+                destination: destination, credentials: credentials
+            )
+            let left = try await runner.run(
+                .snapshots, destination: destination, credentials: credentials, decoding: [ResticSnapshot].self
+            )
+            return Set(left.map(\.id))
+        }
+        let spared = try await keepLast(sparing: ids[1])
+        XCTAssertEqual(spared, [ids[1], ids[3]])
+        // Nothing else to remove: the pass must not fail on an empty list.
+        let again = try await keepLast(sparing: ids[1])
+        XCTAssertEqual(again, [ids[1], ids[3]])
+        let plain = try await keepLast(sparing: nil)
+        XCTAssertEqual(plain, [ids[3]])
+    }
+
     /// The lock path, end to end against a real restic — the exact failure
     /// the menu bar's unlock button exists for.
     ///

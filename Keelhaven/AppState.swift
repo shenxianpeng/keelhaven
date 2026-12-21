@@ -463,6 +463,7 @@ final class AppState {
                 duration: summary?.totalDuration,
                 skippedUnchanged: skippedUnchanged
             )
+            await noteFullestSnapshot(planID: plan.id, after: record, unreadable: [])
             await finishRun(plan, record: record)
             runStates[plan.id] = .succeeded(Date())
             if skippedUnchanged {
@@ -470,23 +471,7 @@ final class AppState {
             } else {
                 await NotificationService.postBackupFinished(planName: plan.name, summary: summary)
             }
-            // Verification rides on the tail of a successful backup: the
-            // destination is provably reachable and restic is already
-            // serialized, so a due check can never fire a false alarm about
-            // an unplugged drive or overlap another invocation.
-            if let current = plans.first(where: { $0.id == plan.id }),
-               CheckPolicy.isDue(current, now: Date()) {
-                await performCheck(current, binaryURL: binaryURL)
-            }
-            // Retention rides the same tail, after any due check and only
-            // when the repository didn't just fail verification — compacting
-            // a repository restic reports as damaged could repack away the
-            // redundant copies a repair needs.
-            if let current = plans.first(where: { $0.id == plan.id }),
-               PrunePolicy.isDue(current, now: Date()),
-               current.lastCheck?.success != false {
-                await performPrune(current, binaryURL: binaryURL)
-            }
+            await runDueMaintenance(planID: plan.id, binaryURL: binaryURL)
         } catch is CancellationError {
             // Stopped from the row. Not a restic error and not a surprise,
             // so no notification — but not a success either: the record says
@@ -516,6 +501,17 @@ final class AppState {
                 previous: plans.first { $0.id == plan.id }?.lastRun,
                 now: Date()
             )
+            // restic got through and only some files were unreadable. A folder
+            // the pre-flight caught ends here too, but without a summary.
+            var storedWhatItCould = false
+            if case .someSourcesUnreadable(let paths, let total, _)? = resticError, summary != nil {
+                storedWhatItCould = true
+                await noteFullestSnapshot(
+                    planID: plan.id,
+                    after: record,
+                    unreadable: FullestSnapshot.knownUnreadable(paths: paths, total: total, sources: plan.sourcePaths)
+                )
+            }
             await finishRun(plan, record: record)
             if case .someSourcesUnreadable(let paths, let total, let detail)? = resticError {
                 runStates[plan.id] = .failedUnreadable(
@@ -533,7 +529,45 @@ final class AppState {
             if record.failedAttempts ?? 1 == 1 {
                 await NotificationService.postBackupFailed(planName: plan.name, message: message)
             }
+            // One file that can never be read must not mean the repository is
+            // never verified and never cleaned up.
+            if storedWhatItCould {
+                await runDueMaintenance(planID: plan.id, binaryURL: binaryURL)
+            }
         }
+    }
+
+    /// The check and retention pass that ride on the tail of a backup that
+    /// reached its destination, complete or not: the destination is provably
+    /// reachable and restic is already serialized, so a due check can never
+    /// fire a false alarm about an unplugged drive or overlap another
+    /// invocation.
+    private func runDueMaintenance(planID: UUID, binaryURL: URL) async {
+        if let current = plans.first(where: { $0.id == planID }),
+           CheckPolicy.isDue(current, now: Date()) {
+            await performCheck(current, binaryURL: binaryURL)
+        }
+        // Retention comes after any due check and only when the repository
+        // didn't just fail verification — compacting a repository restic
+        // reports as damaged could repack away the redundant copies a repair
+        // needs.
+        if let current = plans.first(where: { $0.id == planID }),
+           PrunePolicy.isDue(current, now: Date()),
+           current.lastCheck?.success != false {
+            await performPrune(current, binaryURL: binaryURL)
+        }
+    }
+
+    /// Keeps track of the snapshot retention must spare. `finishRun` saves it.
+    private func noteFullestSnapshot(planID: UUID, after record: BackupRunRecord, unreadable: [String]?) async {
+        let history = (try? await historyStore.history(for: planID)) ?? []
+        guard let index = plans.firstIndex(where: { $0.id == planID }) else { return }
+        plans[index].fullestSnapshot = FullestSnapshot.updated(
+            after: record,
+            unreadable: unreadable,
+            current: plans[index].fullestSnapshot,
+            history: history
+        )
     }
 
     private func finishRun(_ plan: BackupPlan, record: BackupRunRecord) async {
@@ -734,8 +768,11 @@ final class AppState {
         do {
             let credentials = try credentials(for: plan)
             let runner = ResticRunner(binaryURL: binaryURL)
-            try await runner.runIgnoringOutput(
-                .forget(planID: plan.id, retention: plan.retention, performance: plan.performance),
+            try await runner.applyRetention(
+                planID: plan.id,
+                retention: plan.retention,
+                performance: plan.performance,
+                mustKeep: plan.snapshotRetentionMustKeep,
                 destination: plan.destination,
                 credentials: credentials
             )

@@ -225,6 +225,18 @@ final class ResticCommandTests: XCTestCase {
         XCTAssertFalse(command.arguments.contains("--skip-if-unchanged"))
     }
 
+    /// The preview must ask exactly what the real pass would do, and the
+    /// removal must name its snapshots and carry no policy of its own.
+    func testForgetPreviewAndRemovalById() {
+        XCTAssertEqual(ResticCommand.forgetPreview(planID: planID, retention: .lastN(2)).arguments, [
+            "forget", "--dry-run", "--json", "--tag", planTags, "--keep-last", "2",
+        ])
+        let limits = PerformanceOptions(uploadLimitKiBPerSecond: 500, readConcurrency: 8, packSizeMiB: 64)
+        XCTAssertEqual(ResticCommand.forgetSnapshots(ids: ["a", "b"], performance: limits).arguments, [
+            "forget", "--prune", "--limit-upload", "500", "--pack-size", "64", "a", "b",
+        ])
+    }
+
     /// `--read-concurrency` is a `backup` flag. Passing it to `forget` makes
     /// restic exit with a usage error, which would break every retention pass
     /// for anyone who set it — so it must never reach this command.

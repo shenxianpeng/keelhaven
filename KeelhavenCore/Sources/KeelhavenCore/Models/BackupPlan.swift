@@ -35,6 +35,8 @@ public struct BackupPlan: Codable, Identifiable, Hashable, Sendable {
     /// must neither read as a failed check nor replace the last real result.
     public var checkLockMessage: String?
     public var lastPrune: PruneRunRecord?
+    /// The snapshot retention must not delete. See `FullestSnapshot`.
+    public var fullestSnapshot: FullestSnapshot?
 
     public static let defaultExcludePatterns: [String] = [
         ".DS_Store",
@@ -59,7 +61,8 @@ public struct BackupPlan: Codable, Identifiable, Hashable, Sendable {
         lastRun: BackupRunRecord? = nil,
         lastCheck: CheckRunRecord? = nil,
         checkLockMessage: String? = nil,
-        lastPrune: PruneRunRecord? = nil
+        lastPrune: PruneRunRecord? = nil,
+        fullestSnapshot: FullestSnapshot? = nil
     ) {
         self.id = id
         self.name = name
@@ -77,6 +80,7 @@ public struct BackupPlan: Codable, Identifiable, Hashable, Sendable {
         self.lastCheck = lastCheck
         self.checkLockMessage = checkLockMessage
         self.lastPrune = lastPrune
+        self.fullestSnapshot = fullestSnapshot
     }
 
     /// Whether this plan reads from or writes to the volume mounted at `path`.
@@ -87,6 +91,16 @@ public struct BackupPlan: Codable, Identifiable, Hashable, Sendable {
             paths.append(destinationPath)
         }
         return paths.contains { ($0 + "/").hasPrefix(volume) }
+    }
+
+    /// The snapshot a retention pass has to spare now: the fullest one, when
+    /// the newest lacks something it has. Nil when the newest is as full,
+    /// since every policy keeps the newest anyway.
+    public var snapshotRetentionMustKeep: String? {
+        guard let lastRun, !lastRun.success,
+              let fullest = fullestSnapshot?.snapshotID, fullest != lastRun.snapshotID
+        else { return nil }
+        return fullest
     }
 
     /// Plans saved before scheduled checks, retention or the performance
@@ -119,5 +133,6 @@ public struct BackupPlan: Codable, Identifiable, Hashable, Sendable {
         lastCheck = try container.decodeIfPresent(CheckRunRecord.self, forKey: .lastCheck)
         checkLockMessage = try container.decodeIfPresent(String.self, forKey: .checkLockMessage)
         lastPrune = try container.decodeIfPresent(PruneRunRecord.self, forKey: .lastPrune)
+        fullestSnapshot = try container.decodeIfPresent(FullestSnapshot.self, forKey: .fullestSnapshot)
     }
 }

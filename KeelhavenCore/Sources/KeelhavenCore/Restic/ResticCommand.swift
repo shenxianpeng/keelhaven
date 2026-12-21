@@ -52,6 +52,13 @@ public enum ResticCommand: Equatable, Sendable {
     /// `--read-concurrency` is deliberately not passed on: it is a `backup`
     /// flag, and restic exits with a usage error when it appears here.
     case forget(planID: UUID, retention: RetentionPolicy, performance: PerformanceOptions)
+    /// What `forget` would remove, as JSON (`ResticForgetGroup`), removing
+    /// nothing. For a pass that must spare a snapshot: restic has no flag to
+    /// keep one by its id.
+    case forgetPreview(planID: UUID, retention: RetentionPolicy)
+    /// Removes exactly these snapshots and compacts the repository. The ids
+    /// must come from `forgetPreview`: restic applies no tag filter to them.
+    case forgetSnapshots(ids: [String], performance: PerformanceOptions)
     /// Reads the repository config — the cheapest command that proves a
     /// password opens an existing repository (used when adopting one).
     case catConfig
@@ -124,6 +131,13 @@ public enum ResticCommand: Equatable, Sendable {
             return ["forget", "--prune", "--tag", Self.snapshotTags(planID: planID)]
                 + performance.arguments(includingReadConcurrency: false)
                 + retention.keepArguments
+        case .forgetPreview(let planID, let retention):
+            return ["forget", "--dry-run", "--json", "--tag", Self.snapshotTags(planID: planID)]
+                + retention.keepArguments
+        case .forgetSnapshots(let ids, let performance):
+            return ["forget", "--prune"]
+                + performance.arguments(includingReadConcurrency: false)
+                + ids
         case .catConfig:
             return ["cat", "config", "--json"]
         case .ls(let snapshotID):

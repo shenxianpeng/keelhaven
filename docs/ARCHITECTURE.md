@@ -98,7 +98,13 @@ Verified behavior:
   closing `exit_error`; `ResticJSON.unreadableItems` collects them and
   `ResticError.someSourcesUnreadable` carries them to the UI. The `summary`
   event still arrives before the failure, which is why a failed run can record
-  the id of the incomplete snapshot it left behind.
+  the id of the incomplete snapshot it left behind. A due check and retention
+  pass still follow such a run: one file that can never be read would
+  otherwise mean they never happen. Because restic counts an incomplete
+  snapshot like any other, retention then spares the plan's
+  `FullestSnapshot`, the newest one that has everything the later ones lack.
+  `forget` cannot keep a snapshot by id, so that pass asks it for the list
+  first (`--dry-run --json`) and removes the rest by id.
 - Snapshot entries embed a `summary` object that lacks `total_duration` and
   `snapshot_id` — those fields are optional in `BackupSummary` so one type
   decodes both shapes.

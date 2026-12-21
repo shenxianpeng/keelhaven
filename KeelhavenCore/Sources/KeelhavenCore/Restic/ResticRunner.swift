@@ -44,6 +44,39 @@ public actor ResticRunner {
         }
     }
 
+    /// One retention pass over the snapshots plan `planID` made, sparing
+    /// `mustKeep` whatever the policy says about it.
+    public func applyRetention(
+        planID: UUID,
+        retention: RetentionPolicy,
+        performance: PerformanceOptions,
+        mustKeep: String?,
+        destination: Destination,
+        credentials: RepoCredentials
+    ) async throws {
+        guard let mustKeep else {
+            try await runIgnoringOutput(
+                .forget(planID: planID, retention: retention, performance: performance),
+                destination: destination,
+                credentials: credentials
+            )
+            return
+        }
+        let groups = try await run(
+            .forgetPreview(planID: planID, retention: retention),
+            destination: destination,
+            credentials: credentials,
+            decoding: [ResticForgetGroup].self
+        )
+        let ids = groups.flatMap { $0.remove ?? [] }.map(\.id).filter { $0 != mustKeep }
+        guard !ids.isEmpty else { return }
+        try await runIgnoringOutput(
+            .forgetSnapshots(ids: ids, performance: performance),
+            destination: destination,
+            credentials: credentials
+        )
+    }
+
     // MARK: - Streaming commands
 
     /// Runs `restic backup` and yields decoded progress events as they arrive.
