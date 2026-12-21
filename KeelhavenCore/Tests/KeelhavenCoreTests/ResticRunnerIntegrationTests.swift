@@ -203,6 +203,9 @@ final class ResticRunnerIntegrationTests: XCTestCase {
         XCTAssertEqual(again, [ids[1], ids[3]])
         let plain = try await keepLast(sparing: nil)
         XCTAssertEqual(plain, [ids[3]])
+        // One snapshot left: restic lists nothing to remove.
+        let single = try await keepLast(sparing: ids[1])
+        XCTAssertEqual(single, [ids[3]])
     }
 
     /// The lock path, end to end against a real restic — the exact failure
