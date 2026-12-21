@@ -79,6 +79,16 @@ public struct BackupPlan: Codable, Identifiable, Hashable, Sendable {
         self.lastPrune = lastPrune
     }
 
+    /// Whether this plan reads from or writes to the volume mounted at `path`.
+    public func usesVolume(at path: String) -> Bool {
+        let volume = path.hasSuffix("/") ? path : path + "/"
+        var paths = sourcePaths
+        if case .local(let destinationPath) = destination {
+            paths.append(destinationPath)
+        }
+        return paths.contains { ($0 + "/").hasPrefix(volume) }
+    }
+
     /// Plans saved before scheduled checks, retention or the performance
     /// knobs existed lack those keys — decode them leniently so an upgrade
     /// can never lose the plan list. (`encode(to:)` and `CodingKeys` stay

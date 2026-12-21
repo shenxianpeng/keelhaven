@@ -534,7 +534,7 @@ struct PlanStatusRow: View {
                 .font(.callout)
                 .foregroundStyle(.red)
                 .lineLimit(3)
-                .help(message)
+                .help(message + "\n" + nextRunText)
         case .failedLocked(let message):
             // restic's own three lines of PID-and-hostname detail stay in the
             // tooltip; the row says the one thing that matters and offers the
@@ -601,7 +601,7 @@ struct PlanStatusRow: View {
                     Text(lastRun.errorMessage ?? String(localized: "Last backup failed"))
                         .font(.callout)
                         .foregroundStyle(.red)
-                        .help(lastRun.errorMessage ?? String(localized: "Last backup failed"))
+                        .help((lastRun.errorMessage ?? String(localized: "Last backup failed")) + "\n" + nextRunText)
                 }
             } else {
                 Text("Not backed up yet")
