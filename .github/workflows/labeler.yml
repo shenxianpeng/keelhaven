@@ -1,14 +1,18 @@
 name: PR Auto-labeler
 
 on:
-  # pull_request_target event is required for auto-labeler on fork PRs
-  pull_request_target:
+  # Not pull_request_target: since 2026-12-02 GitHub blocks that event by
+  # default in public repositories, and every run ended in startup_failure.
+  pull_request:
     types: [opened, reopened, synchronize]
 
 permissions: {}
 
 jobs:
   draft-release:
+    # A pull request from a fork gets a read-only token, which cannot add
+    # labels. Skip those rather than fail; they are labelled by hand.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       pull-requests: write
       contents: read
