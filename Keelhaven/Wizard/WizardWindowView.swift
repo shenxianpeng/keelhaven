@@ -46,7 +46,9 @@ struct WizardWindowView: View {
             Divider()
             footer
         }
-        .frame(width: 560, height: 560)
+        // Tall enough for the last step's longest texts without scrolling,
+        // as long as its Customize section is closed.
+        .frame(width: 560, height: 590)
         .onAppear {
             model.existingRepositoryLocations = appState.plans.map { $0.destination.repositoryLocation }
             appState.refreshStartsAtLogin()
@@ -184,7 +186,12 @@ struct WizardWindowView: View {
                 model.reset()
                 dismiss()
                 if loginItemRefused {
-                    explainLoginItemRefused()
+                    // Not from inside this task: a modal alert there keeps
+                    // every other main-actor task waiting until it is closed,
+                    // the first backup included.
+                    RunLoop.main.perform {
+                        MainActor.assumeIsolated { explainLoginItemRefused() }
+                    }
                 }
             } catch {
                 model.isCreating = false
