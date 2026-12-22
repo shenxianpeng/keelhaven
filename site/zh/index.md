@@ -96,9 +96,10 @@ landing:
     plan1StatusStarting: 正在备份…
     plan1StatusDone: 1 秒钟前完成备份
     plan2Name: 照片
-    plan2Sched: 每小时
+    plan2Sched: 每 4 小时
     plan2Status: 26 分钟前完成备份
     backUpNow: 立即备份
+    stop: 停止
     addPlan: 添加备份计划…
     startAtLogin: 开机时自动启动
     quit: 退出 Keelhaven

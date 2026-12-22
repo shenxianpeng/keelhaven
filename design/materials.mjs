@@ -167,7 +167,7 @@ const flow = page(`
       ${rows([
         ['lock', 'Encrypts with a password kept in your Keychain'],
         ['layers', 'Stores only what changed since last time'],
-        ['clock', 'Runs hourly, daily or weekly, at your time'],
+        ['clock', 'Runs every few hours, daily or weekly, at your time'],
         ['shield', 'Verifies the repository, weekly by default'],
       ], C.foam)}
     </div>
