@@ -3,7 +3,8 @@
 # entirely from this Mac, for when Actions minutes are exhausted (the same
 # situation Scripts/deploy-site.sh exists for). Produces what the workflow's
 # no-secrets path would: an ad-hoc-signed universal Keelhaven-<version>.dmg
-# attached to a GitHub Release with the first-launch note, then mirrored to
+# attached to a GitHub Release with the version's notes
+# (Scripts/release-notes.sh) and the first-launch note, then mirrored to
 # https://keelhaven.app/downloads/ with latest.json — which is what flips
 # the site's download button on — and appcast.xml, the signed feed in-app
 # updates read (signed with the EdDSA key in this Mac's login keychain; see
@@ -69,6 +70,22 @@ else
     echo "No Developer ID identity: this release is ad-hoc signed, not notarized."
 fi
 
+# Before the tests and the build: a release without its notes stops here.
+# The check for uncommitted work above does not see a new, untracked file.
+NOTES_SOURCE="docs/release-notes/$TAG.md"
+if [[ -f "$NOTES_SOURCE" ]] && ! git ls-files --error-unmatch "$NOTES_SOURCE" >/dev/null 2>&1; then
+    echo "$NOTES_SOURCE is not committed yet." >&2
+    exit 1
+fi
+NOTES=$(mktemp)
+trap 'rm -f "$NOTES"' EXIT
+if [[ -n "$SIGN_ID" ]]; then
+    # Notarized: nothing for anyone to allow, so no walkthrough.
+    ./Scripts/release-notes.sh "$VERSION" --notarized > "$NOTES"
+else
+    ./Scripts/release-notes.sh "$VERSION" > "$NOTES"
+fi
+
 echo "Running core tests..."
 swift test --package-path KeelhavenCore
 
@@ -106,15 +123,11 @@ xcodebuild \
 
 APP=build/Build/Products/Release/Keelhaven.app
 DMG="Keelhaven-$VERSION.dmg"
-NOTES=Scripts/first-launch-note.md
 if [[ -n "$SIGN_ID" ]]; then
     ./Scripts/notarize.sh "$APP"
     DMG_SIGN_IDENTITY="$SIGN_ID" ./Scripts/make-dmg.sh "$APP" "$DMG"
     ./Scripts/notarize.sh "$DMG"
     ./Scripts/check-gatekeeper.sh "$DMG"
-    # Notarized: nothing for anyone to allow, so no walkthrough.
-    NOTES=$(mktemp)
-    trap 'rm -f "$NOTES"' EXIT
 else
     ./Scripts/make-dmg.sh "$APP" "$DMG"
 fi
