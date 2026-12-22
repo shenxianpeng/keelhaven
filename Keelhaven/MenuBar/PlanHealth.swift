@@ -17,13 +17,12 @@ extension BackupPlan {
             return .running
         case .failed, .failedLocked, .failedUnreadable:
             return .needsAttention
-        case .succeeded:
-            return .ok
-        case .idle:
-            // A failed integrity check outranks a good backup: the backups
-            // exist but may not be restorable, which is the one thing this
-            // dot must never show green for.
+        case .succeeded, .idle:
+            // A failed integrity check outranks a good backup, also one that
+            // finished just now: the backups exist but may not be restorable,
+            // which is the one thing this dot must never show green for.
             if let lastCheck, !lastCheck.success { return .needsAttention }
+            if case .succeeded = runState { return .ok }
             guard let lastRun else { return .neverBackedUp }
             return lastRun.success ? .ok : .needsAttention
         }

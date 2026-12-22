@@ -187,18 +187,13 @@ final class AppState {
     }
 
     var menuBarIcon: MenuBarIcon {
-        let states = runStates.values
-        if states.contains(where: \.isActive) {
+        if isResticBusy {
             return .symbol("arrow.triangle.2.circlepath")
         }
-        if planLoadError != nil {
-            return .symbol("exclamationmark.triangle")
-        }
-        if states.contains(where: {
-            switch $0 {
-            case .failed, .failedLocked, .failedUnreadable: return true
-            default: return false
-            }
+        // The same question the panel's red dots ask. Run states alone say
+        // nothing about a failed check, or about a failure before a relaunch.
+        if planLoadError != nil || plans.contains(where: {
+            $0.health(runState: runStates[$0.id] ?? .idle) == .needsAttention
         }) {
             return .symbol("exclamationmark.triangle")
         }
@@ -652,10 +647,9 @@ final class AppState {
                 duration: Date().timeIntervalSince(startedAt),
                 errorMessage: message
             ))
-            // Back to idle, not `stateBefore`: a post-backup `.succeeded`
-            // would keep the health dot green while the persistent
-            // failed-check line (read in the idle branch) must turn it red.
-            runStates[plan.id] = .idle
+            // The failed check shows through `health`, whatever the state,
+            // so the row can go on saying what the backup itself did.
+            runStates[plan.id] = stateBefore
             await NotificationService.postCheckFailed(planName: plan.name, message: message)
         }
     }
