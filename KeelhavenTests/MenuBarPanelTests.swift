@@ -101,7 +101,7 @@ final class MenuBarPanelTests: XCTestCase {
         openPanel()
         let quiet = window.frame.height
 
-        state.startupError = "Could not load backup plans: the file is damaged and could not be read."
+        state.startupError = "Keelhaven needs restic 0.19.0 or newer. Update it with: brew upgrade restic"
         assertFits()
         XCTAssertGreaterThan(window.frame.height, quiet)
 

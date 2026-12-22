@@ -50,6 +50,9 @@ final class AppState {
     var runStates: [UUID: PlanRunState] = [:]
     var resticBinaryURL: URL?
     var startupError: String?
+    /// Which saved plans are not running because they could not be read. Kept
+    /// apart from `startupError`, which can hold a restic problem as well.
+    var planLoadError: String?
     /// True once bootstrap confirmed there are no plans — the trigger for the
     /// first-run welcome window.
     var shouldOfferWelcome = false
@@ -106,21 +109,7 @@ final class AppState {
             }
         }
 
-        var plansLoadedCleanly = false
-        do {
-            plans = try await planStore.load()
-            plansLoadedCleanly = true
-        } catch {
-            startupError = String(localized: "Could not load backup plans: \(error.localizedDescription)")
-        }
-        for plan in plans {
-            runStates[plan.id] = .idle
-        }
-        // Offer the welcome window only when we know for sure there are no
-        // plans — never on a load failure, where plans might exist on disk.
-        if plansLoadedCleanly && plans.isEmpty {
-            shouldOfferWelcome = true
-        }
+        await loadPlans()
 
         await NotificationService.requestAuthorization()
 
@@ -156,6 +145,30 @@ final class AppState {
         updater = Updater(appState: self)
     }
 
+    /// Reads the saved plans and says so when some, or all, cannot be read.
+    /// `PlanStore` keeps those on disk whatever is saved afterwards.
+    func loadPlans() async {
+        planLoadError = nil
+        do {
+            plans = try await planStore.load()
+            let unreadable = await planStore.unreadablePlanCount
+            if unreadable > 0 {
+                let names = await planStore.unreadablePlanNames
+                planLoadError = names.count == unreadable
+                    ? String(localized: "Not running, because Keelhaven could not read them: \(names.formatted()). They are still saved. Updating Keelhaven may bring them back.")
+                    : String(localized: "Some backup plans are not running, because Keelhaven could not read them. They are still saved. Updating Keelhaven may bring them back.")
+            }
+        } catch {
+            planLoadError = String(localized: "Your saved backup plans could not be read, so they are not running. The file is kept, even if you create a new plan. \(error.localizedDescription)")
+        }
+        for plan in plans {
+            runStates[plan.id] = .idle
+        }
+        // Offer the welcome window only when we know for sure there are no
+        // plans, never when some exist on disk that could not be read.
+        shouldOfferWelcome = plans.isEmpty && planLoadError == nil
+    }
+
     // MARK: - Updates
 
     func checkForUpdates() {
@@ -177,6 +190,9 @@ final class AppState {
         let states = runStates.values
         if states.contains(where: \.isActive) {
             return .symbol("arrow.triangle.2.circlepath")
+        }
+        if planLoadError != nil {
+            return .symbol("exclamationmark.triangle")
         }
         if states.contains(where: {
             switch $0 {
