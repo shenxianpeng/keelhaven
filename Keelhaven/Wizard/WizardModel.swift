@@ -136,6 +136,18 @@ final class WizardModel {
     /// plan had before the checkbox existed (issue #42).
     var firstBackupStartsOnCreation = true
 
+    /// "Start Keelhaven at login", offered only while it is off. Schedules
+    /// run inside the app, so without it a restart quietly ends them.
+    private(set) var offersStartAtLogin = false
+    var startsAtLogin = false
+
+    /// Ticked for the first plan. Somebody who has plans may have turned it
+    /// off on purpose, so later ones only show it.
+    func offerStartAtLogin(alreadyOn: Bool, hasPlans: Bool) {
+        offersStartAtLogin = !alreadyOn
+        startsAtLogin = !alreadyOn && !hasPlans
+    }
+
     var scheduleKind: ScheduleKind = .daily
     var dailyTime = Calendar.current.date(bySettingHour: 21, minute: 0, second: 0, of: Date()) ?? Date()
     /// Calendar weekday (1 = Sunday); defaults to the region's first weekday.

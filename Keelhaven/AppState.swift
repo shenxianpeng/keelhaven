@@ -65,10 +65,14 @@ final class AppState {
     /// a restore, a snapshot listing, a new plan's `restic init`. Counted
     /// through `resticTask` and `whileResticRuns`, never set by hand.
     private(set) var resticRunsInFlight = 0
+    /// Whether macOS opens Keelhaven at login. The panel and the wizard both
+    /// change it, so it lives here instead of in either of them.
+    private(set) var startsAtLogin = false
 
     @ObservationIgnored private let keychain: KeychainStoring
     @ObservationIgnored private let planStore: PlanStore
     @ObservationIgnored private let historyStore: RunHistoryStore
+    @ObservationIgnored private let loginItem: LoginItemService
     @ObservationIgnored private let scheduler = SchedulerService()
     @ObservationIgnored private var wakeObserver: NSObjectProtocol?
     @ObservationIgnored private var mountObserver: NSObjectProtocol?
@@ -89,12 +93,15 @@ final class AppState {
     init(
         bootstraps: Bool = true,
         keychain: KeychainStoring = KeychainStore(),
-        storeDirectory: URL = PlanStore.defaultDirectory()
+        storeDirectory: URL = PlanStore.defaultDirectory(),
+        loginItem: LoginItemService = .system
     ) {
         self.keychain = keychain
+        self.loginItem = loginItem
         planStore = PlanStore(directory: storeDirectory)
         historyStore = RunHistoryStore(directory: storeDirectory)
         resticBinaryURL = ResticLocator.locate()
+        startsAtLogin = loginItem.isEnabled()
         guard bootstraps else { return }
         Task {
             await self.bootstrap()
@@ -167,6 +174,22 @@ final class AppState {
         // Offer the welcome window only when we know for sure there are no
         // plans, never when some exist on disk that could not be read.
         shouldOfferWelcome = plans.isEmpty && planLoadError == nil
+    }
+
+    // MARK: - Start at login
+
+    /// The setting can also be changed in System Settings.
+    func refreshStartsAtLogin() {
+        startsAtLogin = loginItem.isEnabled()
+    }
+
+    /// Returns whether macOS now does what was asked. It refuses when the
+    /// user has turned Keelhaven off under Login Items.
+    @discardableResult
+    func setStartsAtLogin(_ enabled: Bool) -> Bool {
+        try? loginItem.setEnabled(enabled)
+        refreshStartsAtLogin()
+        return startsAtLogin == enabled
     }
 
     // MARK: - Updates

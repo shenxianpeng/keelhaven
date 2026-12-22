@@ -66,7 +66,7 @@ the only exit, and the catch-up at launch then re-entered the same run.
 | One restic repository per plan | Independent passwords, no lock contention, trivial snapshot mapping | — |
 | Secrets via child env (`RESTIC_PASSWORD`) | Never argv (world-visible), never disk | `RESTIC_PASSWORD_COMMAND` helper reading Keychain directly |
 | Bundled universal restic (`Contents/MacOS/restic`, vendored + checksum-verified by `Scripts/fetch-restic.sh`, ad-hoc/app-signed at build) | End users must not need Homebrew | User path override and Homebrew locations remain as fallbacks |
-| In-app 60s timer + login item | No launchd plist lifecycle to manage | `SMAppService.agent(plistName:)` launchd agent reusing `SchedulePolicy` |
+| In-app 60s timer + login item, offered in the wizard and ticked for the first plan | No launchd plist lifecycle to manage. The timer only runs while the app does, so without the login item a restart ends the schedule | `SMAppService.agent(plistName:)` launchd agent reusing `SchedulePolicy` |
 | App Sandbox OFF (hardened runtime ON) | restic child needs arbitrary folder read, network, ssh | Security-scoped bookmarks + XPC — known App Store blocker, revisit post-v1 |
 | JSON files in Application Support | Human-readable, atomic writes, Codable round-trip tested | — |
 | A save never deletes plans a load could not read (`PlanStore`) | One unknown value, such as a schedule from a newer version, used to fail the whole list, and the next plan created replaced the file. Now each plan is read on its own, one that fails is written back unchanged, and a file that cannot be read at all is renamed to `plans-unreadable.json` before the first save | — |
