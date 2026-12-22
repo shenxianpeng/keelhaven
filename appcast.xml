@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+  <channel>
+    <title>Keelhaven</title>
+    <item>
+      <title>Keelhaven 0.9.9</title>
+      <pubDate>Tue, 22 Dec 2026 07:09:31 +0000</pubDate>
+      <sparkle:version>173</sparkle:version>
+      <sparkle:shortVersionString>0.9.9</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <sparkle:fullReleaseNotesLink>https://github.com/shenxianpeng/keelhaven/releases/tag/v0.9.9</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://keelhaven.app/downloads/Keelhaven-0.9.9.dmg" sparkle:edSignature="VYvHJpiKzLzepk5eNyFARJpRsMniVc42KrW7IbRUSyAk7AFyBnpKKkaabVU5S6qWRMmNHbqgA/TKvObuDWofCw==" length="29805299" type="application/octet-stream"></enclosure>
+    </item>
+  </channel>
+</rss><!-- sparkle-signatures:
+edSignature: QS7BmRyRBkuFefIdHmncnxPOj9hVBKQ+Spy9HIWy5ZdsYtPpkgKbF86znTYcat/E3BB8dqek4QcLbklcazFqAA==
+length: 1120
+-->
