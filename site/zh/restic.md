@@ -15,14 +15,20 @@ Keelhaven 是前端，不是分支。它内置原版 restic（0.19.1），以子
 |---|---|
 | 新建计划 | `restic init` |
 | 每次定时运行 | `restic backup --json --tag keelhaven,keelhaven-plan-<id> <文件夹>` |
-| 保留策略，备份成功后执行，最多每周一次 | `restic forget --prune --tag keelhaven,keelhaven-plan-<id> --keep-…` |
-| 验证，默认每周 | `restic check` |
+| 保留策略，备份后执行，最多每周一次 | `restic forget --prune --tag keelhaven,keelhaven-plan-<id> --keep-…` |
+| 验证，默认每周 | `restic check --read-data-subset=5G`，目标不是文件夹或硬盘时用 `1G` |
 | 打开快照挑选文件 | `restic ls <快照> --json` |
 | 恢复 | `restic restore <快照> --target <新文件夹>`，你选了哪些文件或文件夹，就各加一个 `--include <路径>` |
 | 你要求清理残留的锁时 | `restic unlock`，从不带 `--remove-all` |
 
 整个应用同一时间只跑一个 restic 进程。第二个标签是计划自己的，
 0.9.7 加的，为什么要紧，见下面「接入已有的仓库」。
+
+如果备份时有文件读不到，清理不会删掉最后一个还留着这些文件的快照。这时
+Keelhaven 会先用 `restic forget --dry-run --json` 查出按策略该删哪些，再用
+`restic forget --prune <ID>…` 按 ID 删掉其余的。检查发现数据损坏后，下一次
+检查会用 `--read-data-subset=<n>/256` 重读那一部分，不再抽新的样本，修好之前
+警告不会消失。
 
 一个快照只完整列出一次，之后都在内存里浏览：`ls` 慢在打开仓库，按文件夹
 逐个去列，每点一下都要再付一次这个代价。交给 `--include` 的路径会先转义，

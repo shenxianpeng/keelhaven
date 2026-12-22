@@ -300,7 +300,7 @@ Yes. **Edit Plan → Advanced** has an upload limit in KiB/s: set it and restic 
 </FaqItem>
 <FaqItem question="How do I know the backups are actually good?">
 
-A failed or incomplete run is never silent — errors from the engine surface immediately in the menu bar and as a notification. Keelhaven also verifies each plan's repository with restic's own integrity check on a schedule — weekly by default, adjustable per plan — and a quiet "Verified" line in the plan row shows the last time it passed; only a problem speaks up. And restoring a file now and then remains the gold standard for any backup tool, ours included.
+A failed or incomplete run is never silent — errors from the engine surface immediately in the menu bar and as a notification. If the drive was unplugged or the server out of reach, Keelhaven tries again after 5 minutes, then 15, then every hour, and right away when the drive is back. Keelhaven also verifies each plan's repository with restic's own integrity check on a schedule — weekly by default, adjustable per plan — and reads back a random sample of the stored data, up to 5 GB from a drive or 1 GB over the network. A quiet "Verified" line in the plan row shows the last time it passed; only a problem speaks up. And restoring a file now and then remains the gold standard for any backup tool, ours included.
 
 </FaqItem>
 <FaqItem question="A backup failed saying some files could not be read. What do I do?">
