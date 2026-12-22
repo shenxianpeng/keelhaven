@@ -85,6 +85,31 @@ jobs:
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
+      # Before anything is built or pushed: a release without its notes, or
+      # with notes in another format, stops here. A dry run only warns, and
+      # shows the text on the run's summary page. Unnotarized builds also get
+      # the install section, because people who download straight from the
+      # GitHub Release never see the site FAQ. Shared with
+      # Scripts/release-local.sh, the manual twin of this workflow.
+      - name: Compose the release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          ARGS=("$VERSION")
+          if [ "$HAS_NOTARY" = "true" ]; then ARGS+=(--notarized); fi
+          if ./Scripts/release-notes.sh "${ARGS[@]}" > release-note.md 2> release-note.err; then
+            cat release-note.md >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          cat release-note.err >&2
+          # An annotation is one line; %0A is how GitHub spells a line break.
+          MESSAGE=$(awk 'NR > 1 { printf "%%0A" } { printf "%s", $0 }' release-note.err)
+          if [ "$PUBLISHING" = "true" ]; then
+            echo "::error title=Release notes::$MESSAGE"
+            exit 1
+          fi
+          echo "::warning title=Release notes::$MESSAGE"
+
       # Signing without notarizing still trips Gatekeeper ("Apple could not
       # verify…"), and notarizing an ad-hoc build is refused by Apple, so a
       # half-configured set of secrets is a mistake: stop before building.
@@ -279,19 +304,8 @@ jobs:
         if: always() && env.HAS_SIGNING == 'true'
         run: security delete-keychain "$RUNNER_TEMP/release.keychain-db" || true
 
-      # Unnotarized builds trip Gatekeeper on first launch, and people who
-      # download straight from the GitHub Release never see the site FAQ — so
-      # the walkthrough goes right in the release body. Notarized builds
-      # don't need it and get a clean body. The text is shared with
-      # Scripts/release-local.sh, the manual twin of this workflow.
-      - name: Compose release-notes preamble
-        run: |
-          if [ "$HAS_NOTARY" = "true" ]; then
-            : > release-note.md
-          else
-            cp Scripts/first-launch-note.md release-note.md
-          fi
-
+      # body_path goes first, GitHub's own list of pull requests after it.
+      #
       # On a tag push the tag exists and target_commitish is ignored; on a
       # manual publish the release creates the tag, pointed at the commit
       # the bump step left main on.
