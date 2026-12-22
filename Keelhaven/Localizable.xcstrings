@@ -673,6 +673,16 @@
         }
       }
     },
+    "Checks the repository after a backup and reads back a random sample of the stored data: up to 5 GB from a drive, 1 GB over the network. Only speaks up when something is wrong.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份完成后检查仓库，并随机抽取一部分已存的数据读回来核对：硬盘最多 5 GB，网络最多 1 GB。只在发现问题时才提醒。"
+          }
+        }
+      }
+    },
     "Choose": {
       "localizations": {
         "zh-Hans": {
@@ -2164,16 +2174,6 @@
         }
       }
     },
-    "Runs restic's own repository check after a backup, and only speaks up when something is wrong.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在备份完成后运行 restic 自带的仓库检查，只在发现问题时才出声提醒。"
-          }
-        }
-      }
-    },
     "S3, SFTP, REST server, or an existing repository": {
       "localizations": {
         "zh-Hans": {
@@ -2360,6 +2360,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "有文件读不到"
+          }
+        }
+      }
+    },
+    "Some of the backed-up data is damaged, so files that need it can't be restored from this backup.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分备份数据已损坏，用到这些数据的文件无法从这个备份恢复。"
           }
         }
       }

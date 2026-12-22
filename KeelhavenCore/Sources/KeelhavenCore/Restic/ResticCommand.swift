@@ -29,7 +29,10 @@ public enum ResticCommand: Equatable, Sendable {
     case previewBackup(sources: [String], excludes: [String], tag: String?, performance: PerformanceOptions, options: BackupOptions)
     case snapshots
     case stats
-    case check
+    /// Verifies the repository's structure, and reads `data` back in full.
+    /// Without the second half a check passes while stored files are damaged
+    /// beyond restoring (restic 0.19.1).
+    case check(data: CheckData)
     /// Applies a retention policy to the snapshots this plan made, and
     /// compacts the repository (`forget --prune --tag …`). No `--json`: the
     /// output is progress text we don't parse — the exit code decides,
@@ -122,8 +125,8 @@ public enum ResticCommand: Equatable, Sendable {
             return ["snapshots", "--json"]
         case .stats:
             return ["stats", "--json"]
-        case .check:
-            return ["check"]
+        case .check(let data):
+            return ["check", "--read-data-subset=\(data.subset)"]
         case .forget(let planID, let retention, let performance):
             // A prune rewrites and re-uploads pack files, so the upload cap
             // and pack size matter here for the same reasons they do during

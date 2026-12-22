@@ -57,7 +57,8 @@ struct PlanRowBox<Item: Hashable, Row: View>: View {
     }
 }
 
-/// How often `restic check` rides the tail of a finished backup.
+/// How often `restic check` rides the tail of a finished backup. The sizes in
+/// the caption are `Destination.checkSample`.
 struct VerificationSection: View {
     @Binding var cadence: CheckCadence
 
@@ -77,7 +78,7 @@ struct VerificationSection: View {
             // off the left edge its own heading and caption sit on. Visible in
             // English here, and in every language once the labels get shorter.
             .frame(maxWidth: 260, alignment: .leading)
-            Text("Runs restic's own repository check after a backup, and only speaks up when something is wrong.")
+            Text("Checks the repository after a backup and reads back a random sample of the stored data: up to 5 GB from a drive, 1 GB over the network. Only speaks up when something is wrong.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

@@ -44,6 +44,21 @@ public actor ResticRunner {
         }
     }
 
+    /// Checks the repository and reads back a sample of its data, or the
+    /// packs an earlier check found damaged, until one of them still is.
+    public func check(
+        damagedPacks: Set<UInt8>,
+        destination: Destination,
+        credentials: RepoCredentials
+    ) async throws {
+        let parts = damagedPacks.isEmpty
+            ? [destination.checkSample]
+            : damagedPacks.sorted().map(CheckData.packs(firstByte:))
+        for part in parts {
+            try await runIgnoringOutput(.check(data: part), destination: destination, credentials: credentials)
+        }
+    }
+
     /// One retention pass over the snapshots plan `planID` made, sparing
     /// `mustKeep` whatever the policy says about it.
     public func applyRetention(
