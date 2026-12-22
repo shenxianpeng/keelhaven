@@ -803,16 +803,6 @@
         }
       }
     },
-    "Could not load backup plans: %@": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法读取备份计划：%@"
-          }
-        }
-      }
-    },
     "Couldn't preview “%@”": {
       "localizations": {
         "zh-Hans": {
@@ -1666,6 +1656,16 @@
         }
       }
     },
+    "Not running, because Keelhaven could not read them: %@. They are still saved. Updating Keelhaven may bring them back.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以下备份计划无法读取，没有在运行：%@。它们仍然保存着，更新 Keelhaven 后可能会恢复。"
+          }
+        }
+      }
+    },
     "Nothing has changed since the last backup, so a backup right now would store nothing new.\n\nNothing was written — this was only a preview.": {
       "localizations": {
         "zh-Hans": {
@@ -2314,6 +2314,16 @@
         }
       }
     },
+    "Some backup plans are not running, because Keelhaven could not read them. They are still saved. Updating Keelhaven may bring them back.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分备份计划无法读取，没有在运行。它们仍然保存着，更新 Keelhaven 后可能会恢复。"
+          }
+        }
+      }
+    },
     "Some files could not be read": {
       "localizations": {
         "zh-Hans": {
@@ -2852,6 +2862,16 @@
     },
     "s3.amazonaws.com": {
       "shouldTranslate": false
+    },
+    "Your saved backup plans could not be read, so they are not running. The file is kept, even if you create a new plan. %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存的备份计划无法读取，没有在运行。即使新建计划，原文件也会保留。%@"
+          }
+        }
+      }
     },
     "“%@” is busy right now": {
       "localizations": {

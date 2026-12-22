@@ -37,6 +37,12 @@ struct MenuBarView: View {
                     .foregroundStyle(.orange)
             }
 
+            if let planLoadError = appState.planLoadError {
+                Label(planLoadError, systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+            }
+
             if appState.resticBinaryURL == nil {
                 // Deliberately the same sentence the failure path throws, read
                 // straight off the error rather than restated here: the two
@@ -80,8 +86,12 @@ struct MenuBarView: View {
 
             if appState.plans.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Nothing is backed up yet.")
-                        .foregroundStyle(.secondary)
+                    // Wrong when there are plans that could not be read;
+                    // the message above covers that.
+                    if appState.planLoadError == nil {
+                        Text("Nothing is backed up yet.")
+                            .foregroundStyle(.secondary)
+                    }
                     Button {
                         openWizard()
                     } label: {
