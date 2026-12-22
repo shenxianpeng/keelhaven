@@ -637,11 +637,12 @@ final class AppState {
         let stateBefore = runStates[plan.id] ?? .idle
         runStates[plan.id] = .checking
         let startedAt = Date()
+        let damagedBefore = plan.lastCheck?.damagedPacks ?? []
         do {
             let credentials = try credentials(for: plan)
             let runner = ResticRunner(binaryURL: binaryURL)
-            try await runner.runIgnoringOutput(
-                .check,
+            try await runner.check(
+                damagedPacks: damagedBefore,
                 destination: plan.destination,
                 credentials: credentials
             )
@@ -663,12 +664,24 @@ final class AppState {
             try? await planStore.save(plans)
             runStates[plan.id] = stateBefore
         } catch {
-            let message = (error as? ResticError)?.localizedDescription ?? error.localizedDescription
+            var message = (error as? ResticError)?.localizedDescription ?? error.localizedDescription
+            let damaged = CheckData.damagedPacks(in: message)
+            if !damaged.isEmpty {
+                // restic opens with a pack's id and the errors in it. Say
+                // first what that means; its repair steps follow, without
+                // the usual "Backup command failed", since no backup did.
+                if case .commandFailed(_, let output)? = error as? ResticError { message = output }
+                message = String(localized: "Some of the backed-up data is damaged, so files that need it can't be restored from this backup.") + "\n\n" + message
+            }
+            // The earlier ones stay on the list: this check stopped at the
+            // first pack that is still damaged.
+            let stillDamaged = damagedBefore.union(damaged)
             await finishCheck(plan, record: CheckRunRecord(
                 date: startedAt,
                 success: false,
                 duration: Date().timeIntervalSince(startedAt),
-                errorMessage: message
+                errorMessage: message,
+                damagedPacks: stillDamaged.isEmpty ? nil : stillDamaged
             ))
             // The failed check shows through `health`, whatever the state,
             // so the row can go on saying what the backup itself did.

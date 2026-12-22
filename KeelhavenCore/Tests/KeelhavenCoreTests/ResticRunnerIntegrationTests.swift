@@ -85,7 +85,7 @@ final class ResticRunnerIntegrationTests: XCTestCase {
         // check: a healthy repository passes the integrity check the
         // scheduled-verification feature runs
         try await runner.runIgnoringOutput(
-            .check,
+            .check(data: destination.checkSample),
             destination: destination,
             credentials: credentials
         )
@@ -982,7 +982,7 @@ final class ResticRunnerIntegrationTests: XCTestCase {
 
         // And the repository is still sound after the prune rewrote it.
         try await runner.runIgnoringOutput(
-            .check,
+            .check(data: destination.checkSample),
             destination: destination,
             credentials: credentials
         )
@@ -1051,7 +1051,7 @@ final class ResticRunnerIntegrationTests: XCTestCase {
 
         // And the repository is still sound after the prune rewrote it.
         try await runner.runIgnoringOutput(
-            .check,
+            .check(data: destination.checkSample),
             destination: destination,
             credentials: credentials
         )
@@ -1196,6 +1196,49 @@ final class ResticRunnerIntegrationTests: XCTestCase {
             ),
             "The unselected file must not be restored"
         )
+    }
+
+    /// restic's own check of the structure passes over damaged file contents;
+    /// reading data back finds them. The packs it names are then the ones a
+    /// later check reads, and once they are fine again it passes.
+    func testCheckFindsDamagedDataAndReadsItAgain() async throws {
+        let (runner, destination, credentials, sourceURL) = try await makeEmptyRepository()
+        try Data((0..<200_000).map { _ in UInt8.random(in: 0...255) })
+            .write(to: sourceURL.appendingPathComponent("photo.raw"))
+        _ = try await backUp(sourceURL, with: runner, to: destination, credentials: credentials)
+        func check(_ damaged: Set<UInt8>) async throws {
+            try await runner.check(damagedPacks: damaged, destination: destination, credentials: credentials)
+        }
+        try await check([])
+
+        let data = URL(fileURLWithPath: destination.repositoryLocation).appendingPathComponent("data")
+        let packs = try FileManager.default.subpathsOfDirectory(atPath: data.path)
+            .map { data.appendingPathComponent($0) }
+            .filter { !$0.hasDirectoryPath && $0.lastPathComponent.count == 64 }
+        let pack = try XCTUnwrap(packs.first { try Data(contentsOf: $0).count > 100_000 })
+        let intact = try Data(contentsOf: pack)
+        var broken = intact
+        broken[1000] ^= 0xff
+        try replace(pack, with: broken)
+
+        let firstByte = try XCTUnwrap(UInt8(pack.lastPathComponent.prefix(2), radix: 16))
+        for damaged in [[], [firstByte]] as [Set<UInt8>] {
+            do {
+                try await check(damaged)
+                XCTFail("the damage went unnoticed")
+            } catch let error as ResticError {
+                XCTAssertEqual(CheckData.damagedPacks(in: error.localizedDescription), [firstByte])
+            }
+        }
+
+        try replace(pack, with: intact)
+        try await check([firstByte, firstByte &+ 1])
+    }
+
+    /// restic makes its files read-only.
+    private func replace(_ file: URL, with data: Data) throws {
+        try FileManager.default.removeItem(at: file)
+        try data.write(to: file)
     }
 
     /// A real snapshot's listing is far bigger than a pipe. restic writes
