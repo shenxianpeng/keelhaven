@@ -48,6 +48,7 @@ final class FailedCheckTests: RealResticTestCase {
         try replace(pack, with: broken)
         try await verify()
         XCTAssertEqual(state.plans[0].lastCheck?.success, false)
+        XCTAssertEqual(state.plans[0].lastCheck?.errorMessage?.contains("exit code"), false)
         XCTAssertEqual(state.plans[0].lastCheck?.damagedPacks, [try XCTUnwrap(UInt8(pack.lastPathComponent.prefix(2), radix: 16))])
 
         try replace(pack, with: intact)

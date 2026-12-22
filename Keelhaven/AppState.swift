@@ -668,7 +668,9 @@ final class AppState {
             let damaged = CheckData.damagedPacks(in: message)
             if !damaged.isEmpty {
                 // restic opens with a pack's id and the errors in it. Say
-                // first what that means; its repair steps follow.
+                // first what that means; its repair steps follow, without
+                // the usual "Backup command failed", since no backup did.
+                if case .commandFailed(_, let output)? = error as? ResticError { message = output }
                 message = String(localized: "Some of the backed-up data is damaged, so files that need it can't be restored from this backup.") + "\n\n" + message
             }
             // The earlier ones stay on the list: this check stopped at the
