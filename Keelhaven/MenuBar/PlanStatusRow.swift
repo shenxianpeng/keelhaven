@@ -11,7 +11,8 @@ struct PlanStatusRow: View {
     }
 
     /// Docker-style health dot: blue while running, green when the last
-    /// backup succeeded, red when it failed, gray before the first run.
+    /// backup succeeded, red when it or the last check failed, gray before
+    /// the first run.
     private var statusColor: Color {
         switch plan.health(runState: runState) {
         case .running: return .blue
@@ -43,7 +44,12 @@ struct PlanStatusRow: View {
             case .running: return String(localized: "Backup running")
             case .ok: return String(localized: "Backed up")
             case .neverBackedUp: return String(localized: "Not backed up yet")
-            case .needsAttention: return String(localized: "Last backup failed")
+            case .needsAttention:
+                // The dot is also red for a backup that worked in a
+                // repository that failed its check.
+                return plan.lastCheck?.success == false && plan.lastRun?.success != false
+                    ? String(localized: "Backup verification failed")
+                    : String(localized: "Last backup failed")
             }
         }
     }
