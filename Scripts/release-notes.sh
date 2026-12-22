@@ -26,7 +26,7 @@ if [[ ! -f "$FILE" ]]; then
 fi
 
 # One line per paragraph and per highlight: a release page shows every line
-# break in the source.
+# break in the source. The length limits keep it something people read.
 PROBLEMS=$(awk '
     /TODO/ { print "line " NR ": still has a TODO from the template" }
     /^#/ {
@@ -37,13 +37,18 @@ PROBLEMS=$(awk '
     }
     /^[[:space:]]*$/ { next }
     !update && !highlights { print "line " NR ": text before the first heading"; next }
-    !highlights { updateText = 1; next }
-    /^- \*\*[^*]+\*\* [^ ]/ { count++; next }
+    !highlights { updateLength += length($0); next }
+    /^- \*\*[^*]+\*\* [^ ]/ {
+        count++
+        if (length($0) > 140) print "line " NR ": " length($0) " characters, a highlight has at most 140"
+        next
+    }
     { print "line " NR ": a highlight is one line, \"- **What changed.** What it means.\"" }
     END {
         if (!highlights) print "no \"## Highlights\" section"
-        else if (count < 1 || count > 5) print count + 0 " highlights, expected 1 to 5"
-        if (update && !updateText) print "\"## When you update\" is empty: leave the section out"
+        else if (count < 1 || count > 4) print count + 0 " highlights, expected 1 to 4"
+        if (update && !updateLength) print "\"## When you update\" is empty: leave the section out"
+        if (updateLength > 300) print "\"## When you update\" has " updateLength " characters, at most 300"
     }
 ' "$FILE")
 if [[ -n "$PROBLEMS" ]]; then

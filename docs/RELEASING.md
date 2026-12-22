@@ -101,9 +101,9 @@ versa.
 
 ## Release notes
 
-Every GitHub Release has the same parts in the same order. The only one
-written for each release is the first, in `docs/release-notes/v<version>.md`;
-nothing is edited on the release page afterwards.
+Every GitHub Release has the same parts in the same order. Only the first two
+are written for each release, in `docs/release-notes/v<version>.md`; nothing
+is edited on the release page afterwards.
 
 | Part | Where it comes from |
 |---|---|
@@ -119,10 +119,12 @@ request as the website copy for that release if there is any.
 
 - **When you update** is what the reader has to do or know around the update.
   The template carries the one reminder that every ad-hoc signed release
-  needs. Leave the section out when there is nothing to say.
-- **Highlights** are 1 to 5 changes, aim for 3 to 5, that someone using the
-  app will notice: `- **What changed.** What it means.` Site, CI and
-  refactoring changes stay in GitHub's list.
+  needs. At most 300 characters; leave the section out when there is nothing
+  to say.
+- **Highlights** are 1 to 4 changes that someone using the app will notice:
+  `- **What changed.** What it means.`, one sentence each, at most 140
+  characters. Numbers, limits and smaller changes stay in the pull requests,
+  which GitHub's list links to.
 - Keep each paragraph and each highlight on one line. A release page shows
   every line break in the source.
 
