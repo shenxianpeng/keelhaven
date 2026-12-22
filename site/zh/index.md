@@ -96,9 +96,10 @@ landing:
     plan1StatusStarting: 正在备份…
     plan1StatusDone: 1 秒钟前完成备份
     plan2Name: 照片
-    plan2Sched: 每小时
+    plan2Sched: 每 4 小时
     plan2Status: 26 分钟前完成备份
     backUpNow: 立即备份
+    stop: 停止
     addPlan: 添加备份计划…
     startAtLogin: 开机时自动启动
     quit: 退出 Keelhaven
@@ -175,7 +176,7 @@ const releases = computed(
 
 <ol class="kh-steps">
   <li>
-    <div class="kh-step-shot"><img src="/screenshots/wizard-zh.webp" alt="「新建备份计划」窗口，停在询问加密备份存到哪里的那一步。" width="720" height="761" loading="lazy"></div>
+    <div class="kh-step-shot"><img src="/screenshots/wizard-zh.webp" alt="「新建备份计划」窗口，停在询问加密备份存到哪里的那一步。" width="720" height="800" loading="lazy"></div>
     <h3>1 · 建一个计划</h3>
     <p>文件夹、目的地、时间表。</p>
   </li>

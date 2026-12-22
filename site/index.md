@@ -154,7 +154,7 @@ const releases = computed(
 
 <ol class="kh-steps">
   <li>
-    <div class="kh-step-shot"><img src="/screenshots/wizard.webp" alt="The New Backup Plan window, on the step that asks where the encrypted backup should go." width="720" height="761" loading="lazy"></div>
+    <div class="kh-step-shot"><img src="/screenshots/wizard.webp" alt="The New Backup Plan window, on the step that asks where the encrypted backup should go." width="720" height="800" loading="lazy"></div>
     <h3>1 · Make a plan</h3>
     <p>Folders, destination, schedule.</p>
   </li>

@@ -1357,6 +1357,19 @@ body:has(.kh-landing) .VPLocalNav {
   24%, 74% { opacity: 0; }
   78%, 100% { opacity: 1; background: #fff; }
 }
+.kh-landing .kh-demo-btnslot { position: relative; display: inline-flex; }
+.kh-landing .kh-demo-stopbtn {
+  position: absolute;
+  top: 0;
+  right: 0;
+  opacity: 0;
+  animation: kh-demo-stop 12s infinite;
+}
+@keyframes kh-demo-stop {
+  0%, 23% { opacity: 0; }
+  24%, 74% { opacity: 1; }
+  76%, 100% { opacity: 0; }
+}
 .kh-landing .kh-demo-runbtn-2 { animation: kh-demo-btn2 12s infinite; }
 @keyframes kh-demo-btn2 {
   0%, 22% { opacity: 1; }
