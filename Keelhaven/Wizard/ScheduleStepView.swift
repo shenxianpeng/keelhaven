@@ -17,6 +17,10 @@ struct ScheduleStepView: View {
 
                 firstBackupRow
 
+                if model.offersStartAtLogin {
+                    startAtLoginRow
+                }
+
                 customizeSection
 
                 Divider()
@@ -46,6 +50,18 @@ struct ScheduleStepView: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// The text above promises to catch up after the Mac was off. That only
+    /// holds if something opens Keelhaven again.
+    private var startAtLoginRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle("Start Keelhaven at login", isOn: $model.startsAtLogin)
+                .toggleStyle(.checkbox)
+            Text("Backups only run while Keelhaven is open.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
     }
 

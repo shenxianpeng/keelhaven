@@ -46,9 +46,13 @@ struct WizardWindowView: View {
             Divider()
             footer
         }
-        .frame(width: 560, height: 560)
+        // Tall enough for the last step's longest texts without scrolling,
+        // as long as its Customize section is closed.
+        .frame(width: 560, height: 590)
         .onAppear {
             model.existingRepositoryLocations = appState.plans.map { $0.destination.repositoryLocation }
+            appState.refreshStartsAtLogin()
+            model.offerStartAtLogin(alreadyOn: appState.startsAtLogin, hasPlans: !appState.plans.isEmpty)
         }
         // Seeds the duplicate from its source plan. `.task(id:)`, not
         // `onAppear`: it also re-seeds when the user picks another plan's
@@ -177,13 +181,33 @@ struct WizardWindowView: View {
         Task {
             do {
                 try await appState.createPlan(from: draft)
+                let loginItemRefused = model.startsAtLogin && !appState.setStartsAtLogin(true)
                 model.isCreating = false
                 model.reset()
                 dismiss()
+                if loginItemRefused {
+                    // Not from inside this task: a modal alert there keeps
+                    // every other main-actor task waiting until it is closed,
+                    // the first backup included.
+                    RunLoop.main.perform {
+                        MainActor.assumeIsolated { explainLoginItemRefused() }
+                    }
+                }
             } catch {
                 model.isCreating = false
                 model.creationError = error.localizedDescription
             }
+        }
+    }
+
+    private func explainLoginItemRefused() {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Keelhaven will not start at login")
+        alert.informativeText = String(localized: "Your backup plan was created, but macOS did not allow Keelhaven to start at login. Turn it on under Login Items in System Settings, or open Keelhaven yourself after each restart.")
+        alert.addButton(withTitle: String(localized: "Open Login Items Settings…"))
+        alert.addButton(withTitle: String(localized: "Later"))
+        if alert.runModal() == .alertFirstButtonReturn {
+            LoginItemService.openSystemSettings()
         }
     }
 }

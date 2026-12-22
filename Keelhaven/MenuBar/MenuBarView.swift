@@ -4,7 +4,7 @@ import KeelhavenCore
 struct MenuBarView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.openWindow) private var openWindow
-    @State private var startAtLogin = LoginItemService.isEnabled
+    @State private var startAtLogin = false
     @State private var plansHeight: CGFloat = 0
 
     /// About four plan rows; the fifth peeks out to hint at scrollability,
@@ -149,13 +149,15 @@ struct MenuBarView: View {
                     .controlSize(.small)
                     .tint(.green)
                     .onChange(of: startAtLogin) { _, newValue in
-                        do {
-                            try LoginItemService.setEnabled(newValue)
-                        } catch {
-                            startAtLogin = LoginItemService.isEnabled
-                        }
+                        guard newValue != appState.startsAtLogin else { return }
+                        appState.setStartsAtLogin(newValue)
+                        startAtLogin = appState.startsAtLogin
+                    }
+                    .onChange(of: appState.startsAtLogin, initial: true) { _, newValue in
+                        startAtLogin = newValue
                     }
             }
+            .onAppear { appState.refreshStartsAtLogin() }
 
             Button {
                 NSApplication.shared.terminate(nil)

@@ -613,6 +613,16 @@
         }
       }
     },
+    "Backups only run while Keelhaven is open.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只有 Keelhaven 开着时，备份才会运行。"
+          }
+        }
+      }
+    },
     "Bucket": {
       "localizations": {
         "zh-Hans": {
@@ -1376,6 +1386,16 @@
         }
       }
     },
+    "Keelhaven will not start at login": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keelhaven 不会在开机时自动启动"
+          }
+        }
+      }
+    },
     "Keep a set number of backups": {
       "localizations": {
         "zh-Hans": {
@@ -1742,6 +1762,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "星期"
+          }
+        }
+      }
+    },
+    "Open Login Items Settings…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开“登录项”设置…"
           }
         }
       }
@@ -2344,6 +2374,16 @@
         }
       }
     },
+    "Start Keelhaven at login": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开机时自动启动 Keelhaven"
+          }
+        }
+      }
+    },
     "Start the first backup now": {
       "localizations": {
         "zh-Hans": {
@@ -2862,6 +2902,16 @@
     },
     "s3.amazonaws.com": {
       "shouldTranslate": false
+    },
+    "Your backup plan was created, but macOS did not allow Keelhaven to start at login. Turn it on under Login Items in System Settings, or open Keelhaven yourself after each restart.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份计划已创建，但 macOS 没有允许 Keelhaven 在开机时自动启动。请在“系统设置”的“登录项”中打开它，或者每次重启后自己打开 Keelhaven。"
+          }
+        }
+      }
     },
     "Your saved backup plans could not be read, so they are not running. The file is kept, even if you create a new plan. %@": {
       "localizations": {
