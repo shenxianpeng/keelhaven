@@ -176,7 +176,7 @@ const releases = computed(
 
 <ol class="kh-steps">
   <li>
-    <div class="kh-step-shot"><img src="/screenshots/wizard-zh.webp" alt="「新建备份计划」窗口，停在询问加密备份存到哪里的那一步。" width="720" height="761" loading="lazy"></div>
+    <div class="kh-step-shot"><img src="/screenshots/wizard-zh.webp" alt="「新建备份计划」窗口，停在询问加密备份存到哪里的那一步。" width="720" height="800" loading="lazy"></div>
     <h3>1 · 建一个计划</h3>
     <p>文件夹、目的地、时间表。</p>
   </li>
