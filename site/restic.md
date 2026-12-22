@@ -16,8 +16,8 @@ Keychain and the menu bar.
 |---|---|
 | A new plan | `restic init` |
 | Each scheduled run | `restic backup --json --tag keelhaven,keelhaven-plan-<id> <folders>` |
-| Retention, at most weekly, after a good backup | `restic forget --prune --tag keelhaven,keelhaven-plan-<id> --keep-…` |
-| Verification, weekly by default | `restic check` |
+| Retention, at most weekly, after a backup | `restic forget --prune --tag keelhaven,keelhaven-plan-<id> --keep-…` |
+| Verification, weekly by default | `restic check --read-data-subset=5G`, or `1G` when the destination is not a folder or drive |
 | Opening a snapshot to choose files | `restic ls <snapshot> --json` |
 | Restore | `restic restore <snapshot> --target <new folder>`, plus `--include <path>` for each file or folder you picked |
 | A stale lock, when you ask | `restic unlock` — never `--remove-all` |
@@ -25,6 +25,13 @@ Keychain and the menu bar.
 One restic process runs at a time, app-wide. The second tag is
 the plan's own and arrived in 0.9.7 — *Use a repository you already have*,
 below, says why it matters.
+
+If a backup could not read every file, cleanup never removes the last snapshot
+that has files the newer ones are missing. Keelhaven then asks
+`restic forget --dry-run --json` what your policy would remove, and removes
+the rest by ID with `restic forget --prune <id>…`. When a check finds damaged
+data, the next one reads that part again with `--read-data-subset=<n>/256`
+instead of a new sample, so the warning stays until it is repaired.
 
 A snapshot is listed once, whole, and browsed from memory: opening the
 repository is the slow part of `ls`, so a call per folder would pay for it on
