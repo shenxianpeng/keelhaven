@@ -1,0 +1,19 @@
+{
+  "total_count": 1,
+  "artifacts": [
+    {
+      "id": 1,
+      "name": "Keelhaven-999-apple-silicon",
+      "size_in_bytes": 40000000,
+      "expired": false,
+      "created_at": "2026-12-30T12:00:00Z",
+      "workflow_run": {
+        "id": 9001,
+        "repository_id": 1346798098,
+        "head_repository_id": 555000111,
+        "head_branch": "main",
+        "head_sha": "1111111111111111111111111111111111111111"
+      }
+    }
+  ]
+}
