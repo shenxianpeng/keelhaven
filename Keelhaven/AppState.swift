@@ -50,22 +50,59 @@ final class AppState {
     var runStates: [UUID: PlanRunState] = [:]
     var resticBinaryURL: URL?
     var startupError: String?
+    /// Which saved plans are not running because they could not be read. Kept
+    /// apart from `startupError`, which can hold a restic problem as well.
+    var planLoadError: String?
     /// True once bootstrap confirmed there are no plans — the trigger for the
     /// first-run welcome window.
     var shouldOfferWelcome = false
-    var availableUpdate: UpdateInfo?
+    /// The version Sparkle found, shown as a row in the menu bar panel.
+    var availableUpdateVersion: String?
+    /// True while an install the user asked for waits for restic to finish.
+    var updateWaitsForRestic = false
+    /// restic work under way that `runStates` does not show: the gap between
+    /// a backup's success and the check or retention pass chained onto it,
+    /// a restore, a snapshot listing, a new plan's `restic init`. Counted
+    /// through `resticTask` and `whileResticRuns`, never set by hand.
+    private(set) var resticRunsInFlight = 0
+    /// Whether macOS opens Keelhaven at login. The panel and the wizard both
+    /// change it, so it lives here instead of in either of them.
+    private(set) var startsAtLogin = false
 
-    @ObservationIgnored private let keychain: KeychainStoring = KeychainStore()
-    @ObservationIgnored private let planStore = PlanStore()
-    @ObservationIgnored private let historyStore = RunHistoryStore()
+    @ObservationIgnored private let keychain: KeychainStoring
+    @ObservationIgnored private let planStore: PlanStore
+    @ObservationIgnored private let historyStore: RunHistoryStore
+    @ObservationIgnored private let loginItem: LoginItemService
     @ObservationIgnored private let scheduler = SchedulerService()
     @ObservationIgnored private var wakeObserver: NSObjectProtocol?
+    @ObservationIgnored private var mountObserver: NSObjectProtocol?
+    /// Failed plans whose drive has just come back: due now, whatever their
+    /// retry time says. Kept until the run starts, since another plan may be
+    /// using restic when the drive appears.
+    @ObservationIgnored private var retryNow: Set<UUID> = []
+    /// Only a bootstrapped app checks for updates; tests never do.
+    @ObservationIgnored private var updater: Updater?
     /// The task behind each running backup, kept so the row's Stop button
     /// has something to cancel. Entries live exactly as long as the run.
     @ObservationIgnored private var backupTasks: [UUID: Task<Void, Never>] = [:]
 
-    init() {
+    /// Tests pass `false`: bootstrapping loads the plans of whoever runs them
+    /// and starts every backup that is due. They also pass their own
+    /// keychain and folder, so a test that really runs restic never touches
+    /// the Keychain or the plans of whoever runs it.
+    init(
+        bootstraps: Bool = true,
+        keychain: KeychainStoring = KeychainStore(),
+        storeDirectory: URL = PlanStore.defaultDirectory(),
+        loginItem: LoginItemService = .system
+    ) {
+        self.keychain = keychain
+        self.loginItem = loginItem
+        planStore = PlanStore(directory: storeDirectory)
+        historyStore = RunHistoryStore(directory: storeDirectory)
         resticBinaryURL = ResticLocator.locate()
+        startsAtLogin = loginItem.isEnabled()
+        guard bootstraps else { return }
         Task {
             await self.bootstrap()
         }
@@ -79,21 +116,7 @@ final class AppState {
             }
         }
 
-        var plansLoadedCleanly = false
-        do {
-            plans = try await planStore.load()
-            plansLoadedCleanly = true
-        } catch {
-            startupError = String(localized: "Could not load backup plans: \(error.localizedDescription)")
-        }
-        for plan in plans {
-            runStates[plan.id] = .idle
-        }
-        // Offer the welcome window only when we know for sure there are no
-        // plans — never on a load failure, where plans might exist on disk.
-        if plansLoadedCleanly && plans.isEmpty {
-            shouldOfferWelcome = true
-        }
+        await loadPlans()
 
         await NotificationService.requestAuthorization()
 
@@ -112,26 +135,67 @@ final class AppState {
             }
         }
 
+        mountObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didMountNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let volume = notification.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL else { return }
+            Task { @MainActor in
+                self?.volumeMounted(at: volume.path)
+            }
+        }
+
         // Missed-run catch-up at launch.
         runDuePlans()
 
-        await checkForUpdatesIfNeeded()
+        updater = Updater(appState: self)
+    }
+
+    /// Reads the saved plans and says so when some, or all, cannot be read.
+    /// `PlanStore` keeps those on disk whatever is saved afterwards.
+    func loadPlans() async {
+        planLoadError = nil
+        do {
+            plans = try await planStore.load()
+            let unreadable = await planStore.unreadablePlanCount
+            if unreadable > 0 {
+                let names = await planStore.unreadablePlanNames
+                planLoadError = names.count == unreadable
+                    ? String(localized: "Not running, because Keelhaven could not read them: \(names.formatted()). They are still saved. Updating Keelhaven may bring them back.")
+                    : String(localized: "Some backup plans are not running, because Keelhaven could not read them. They are still saved. Updating Keelhaven may bring them back.")
+            }
+        } catch {
+            planLoadError = String(localized: "Your saved backup plans could not be read, so they are not running. The file is kept, even if you create a new plan. \(error.localizedDescription)")
+        }
+        for plan in plans {
+            runStates[plan.id] = .idle
+        }
+        // Offer the welcome window only when we know for sure there are no
+        // plans, never when some exist on disk that could not be read.
+        shouldOfferWelcome = plans.isEmpty && planLoadError == nil
+    }
+
+    // MARK: - Start at login
+
+    /// The setting can also be changed in System Settings.
+    func refreshStartsAtLogin() {
+        startsAtLogin = loginItem.isEnabled()
+    }
+
+    /// Returns whether macOS now does what was asked. It refuses when the
+    /// user has turned Keelhaven off under Login Items.
+    @discardableResult
+    func setStartsAtLogin(_ enabled: Bool) -> Bool {
+        try? loginItem.setEnabled(enabled)
+        refreshStartsAtLogin()
+        return startsAtLogin == enabled
     }
 
     // MARK: - Updates
 
-    private static let lastUpdateCheckDefaultsKey = "lastUpdateCheckDate"
-    private static let updateCheckInterval: TimeInterval = 24 * 60 * 60
-
-    /// At most once a day, so a launch doesn't hit keelhaven.app every time.
-    private func checkForUpdatesIfNeeded() async {
-        let defaults = UserDefaults.standard
-        if let lastCheck = defaults.object(forKey: Self.lastUpdateCheckDefaultsKey) as? Date,
-           Date().timeIntervalSince(lastCheck) < Self.updateCheckInterval {
-            return
-        }
-        defaults.set(Date(), forKey: Self.lastUpdateCheckDefaultsKey)
-        availableUpdate = await UpdateChecker.checkForUpdate()
+    func checkForUpdates() {
+        updater?.checkForUpdates()
     }
 
     // MARK: - Menu bar
@@ -146,15 +210,13 @@ final class AppState {
     }
 
     var menuBarIcon: MenuBarIcon {
-        let states = runStates.values
-        if states.contains(where: \.isActive) {
+        if isResticBusy {
             return .symbol("arrow.triangle.2.circlepath")
         }
-        if states.contains(where: {
-            switch $0 {
-            case .failed, .failedLocked, .failedUnreadable: return true
-            default: return false
-            }
+        // The same question the panel's red dots ask. Run states alone say
+        // nothing about a failed check, or about a failure before a relaunch.
+        if planLoadError != nil || plans.contains(where: {
+            $0.health(runState: runStates[$0.id] ?? .idle) == .needsAttention
         }) {
             return .symbol("exclamationmark.triangle")
         }
@@ -168,7 +230,8 @@ final class AppState {
     }
 
     func createPlan(from draft: PlanDraft) async throws {
-        let plan = try await planManager.createPlan(draft)
+        // `restic init`, or `cat config` for a repository being adopted.
+        let plan = try await whileResticRuns { try await planManager.createPlan(draft) }
         plans.append(plan)
         runStates[plan.id] = .idle
         try await planStore.save(plans)
@@ -278,12 +341,51 @@ final class AppState {
         runStates.values.contains(where: \.isActive)
     }
 
+    /// True while any restic work at all is under way: everything
+    /// `isResticBusy` covers, plus what `resticRunsInFlight` counts. This,
+    /// not `isResticBusy`, is what holds an update back. Installing quits
+    /// Keelhaven, and a restic it started would be left holding a lock on
+    /// the repository. `isResticBusy` alone has gaps: it is false between a
+    /// backup's success and the check chained onto it, and while a restore
+    /// runs, since restores never take a run state.
+    var installMustWait: Bool {
+        isResticBusy || resticRunsInFlight > 0
+    }
+
+    /// Starts restic work in a task that holds updates back until it ends.
+    /// Counted at once, not when the task first runs, so an install asked
+    /// for in between cannot slip through.
+    @discardableResult
+    func resticTask(_ work: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        resticRunsInFlight += 1
+        return Task { @MainActor in
+            await work()
+            self.resticRunsInFlight -= 1
+        }
+    }
+
+    /// Runs restic work in place, holding updates back until it ends.
+    func whileResticRuns<T>(_ work: () async throws -> T) async rethrows -> T {
+        resticRunsInFlight += 1
+        defer { resticRunsInFlight -= 1 }
+        return try await work()
+    }
+
     private func runDuePlans() {
         guard !isResticBusy else { return }
         let now = Date()
-        if let due = plans.first(where: { SchedulePolicy.isDue($0, now: now) }) {
+        if let due = plans.first(where: { retryNow.contains($0.id) || SchedulePolicy.isDue($0, now: now) }) {
             runBackup(due)
         }
+    }
+
+    /// A drive was plugged in or a share connected: plans waiting to retry
+    /// that use it run now rather than at their next attempt.
+    func volumeMounted(at path: String) {
+        for plan in plans where plan.lastRun?.retryAt != nil && plan.usesVolume(at: path) {
+            retryNow.insert(plan.id)
+        }
+        runDuePlans()
     }
 
     func runBackup(_ plan: BackupPlan) {
@@ -293,8 +395,12 @@ final class AppState {
             return
         }
 
+        retryNow.remove(plan.id)
         runStates[plan.id] = .running(progress: nil, bytesDone: nil)
-        backupTasks[plan.id] = Task {
+        // The whole chain, not only the backup: its row reads `succeeded`
+        // while the notification posts, before a due check or retention
+        // pass starts.
+        backupTasks[plan.id] = resticTask {
             await self.performBackup(plan, binaryURL: binaryURL)
             self.backupTasks[plan.id] = nil
         }
@@ -347,7 +453,7 @@ final class AppState {
                 .backup(
                     sources: plan.sourcePaths,
                     excludes: plan.excludePatterns,
-                    tag: ResticCommand.snapshotTag,
+                    tag: ResticCommand.snapshotTags(planID: plan.id),
                     performance: plan.performance,
                     options: plan.backupOptions
                 ),
@@ -391,6 +497,7 @@ final class AppState {
                 duration: summary?.totalDuration,
                 skippedUnchanged: skippedUnchanged
             )
+            await noteFullestSnapshot(planID: plan.id, after: record, unreadable: [])
             await finishRun(plan, record: record)
             runStates[plan.id] = .succeeded(Date())
             if skippedUnchanged {
@@ -398,23 +505,7 @@ final class AppState {
             } else {
                 await NotificationService.postBackupFinished(planName: plan.name, summary: summary)
             }
-            // Verification rides on the tail of a successful backup: the
-            // destination is provably reachable and restic is already
-            // serialized, so a due check can never fire a false alarm about
-            // an unplugged drive or overlap another invocation.
-            if let current = plans.first(where: { $0.id == plan.id }),
-               CheckPolicy.isDue(current, now: Date()) {
-                await performCheck(current, binaryURL: binaryURL)
-            }
-            // Retention rides the same tail, after any due check and only
-            // when the repository didn't just fail verification — compacting
-            // a repository restic reports as damaged could repack away the
-            // redundant copies a repair needs.
-            if let current = plans.first(where: { $0.id == plan.id }),
-               PrunePolicy.isDue(current, now: Date()),
-               current.lastCheck?.success != false {
-                await performPrune(current, binaryURL: binaryURL)
-            }
+            await runDueMaintenance(planID: plan.id, binaryURL: binaryURL)
         } catch is CancellationError {
             // Stopped from the row. Not a restic error and not a surprise,
             // so no notification — but not a success either: the record says
@@ -428,7 +519,7 @@ final class AppState {
         } catch {
             let resticError = error as? ResticError
             let message = resticError?.localizedDescription ?? error.localizedDescription
-            let record = BackupRunRecord(
+            let failure = BackupRunRecord(
                 date: startedAt,
                 success: false,
                 // Only non-nil when restic stored a snapshot and *then* failed —
@@ -438,6 +529,23 @@ final class AppState {
                 snapshotID: summary?.snapshotID,
                 errorMessage: message
             )
+            let record = RetryPolicy.schedulingRetry(
+                for: failure,
+                after: resticError,
+                previous: plans.first { $0.id == plan.id }?.lastRun,
+                now: Date()
+            )
+            // restic got through and only some files were unreadable. A folder
+            // the pre-flight caught ends here too, but without a summary.
+            var storedWhatItCould = false
+            if case .someSourcesUnreadable(let paths, let total, _)? = resticError, summary != nil {
+                storedWhatItCould = true
+                await noteFullestSnapshot(
+                    planID: plan.id,
+                    after: record,
+                    unreadable: FullestSnapshot.knownUnreadable(paths: paths, total: total, sources: plan.sourcePaths)
+                )
+            }
             await finishRun(plan, record: record)
             if case .someSourcesUnreadable(let paths, let total, let detail)? = resticError {
                 runStates[plan.id] = .failedUnreadable(
@@ -450,8 +558,50 @@ final class AppState {
                     ? .failedLocked(message)
                     : .failed(message)
             }
-            await NotificationService.postBackupFailed(planName: plan.name, message: message)
+            // Only the first failure in a row notifies: a drive that stays
+            // unplugged would repeat it every hour. The row stays red.
+            if record.failedAttempts ?? 1 == 1 {
+                await NotificationService.postBackupFailed(planName: plan.name, message: message)
+            }
+            // One file that can never be read must not mean the repository is
+            // never verified and never cleaned up.
+            if storedWhatItCould {
+                await runDueMaintenance(planID: plan.id, binaryURL: binaryURL)
+            }
         }
+    }
+
+    /// The check and retention pass that ride on the tail of a backup that
+    /// reached its destination, complete or not: the destination is provably
+    /// reachable and restic is already serialized, so a due check can never
+    /// fire a false alarm about an unplugged drive or overlap another
+    /// invocation.
+    private func runDueMaintenance(planID: UUID, binaryURL: URL) async {
+        if let current = plans.first(where: { $0.id == planID }),
+           CheckPolicy.isDue(current, now: Date()) {
+            await performCheck(current, binaryURL: binaryURL)
+        }
+        // Retention comes after any due check and only when the repository
+        // didn't just fail verification — compacting a repository restic
+        // reports as damaged could repack away the redundant copies a repair
+        // needs.
+        if let current = plans.first(where: { $0.id == planID }),
+           PrunePolicy.isDue(current, now: Date()),
+           current.lastCheck?.success != false {
+            await performPrune(current, binaryURL: binaryURL)
+        }
+    }
+
+    /// Keeps track of the snapshot retention must spare. `finishRun` saves it.
+    private func noteFullestSnapshot(planID: UUID, after record: BackupRunRecord, unreadable: [String]?) async {
+        let history = (try? await historyStore.history(for: planID)) ?? []
+        guard let index = plans.firstIndex(where: { $0.id == planID }) else { return }
+        plans[index].fullestSnapshot = FullestSnapshot.updated(
+            after: record,
+            unreadable: unreadable,
+            current: plans[index].fullestSnapshot,
+            history: history
+        )
     }
 
     private func finishRun(_ plan: BackupPlan, record: BackupRunRecord) async {
@@ -459,7 +609,12 @@ final class AppState {
             plans[index].lastRun = record
         }
         try? await planStore.save(plans)
-        try? await historyStore.append(record, planID: plan.id)
+        // A retry that failed again and stored nothing stays out of the
+        // history. It is capped, and hourly retries would push out the runs
+        // the restore window needs to warn about incomplete snapshots.
+        if record.failedAttempts ?? 1 == 1 || record.snapshotID != nil {
+            try? await historyStore.append(record, planID: plan.id)
+        }
     }
 
     // MARK: - Repository checks
@@ -473,7 +628,7 @@ final class AppState {
             runStates[plan.id] = .failed(ResticError.binaryNotFound.localizedDescription)
             return
         }
-        Task {
+        resticTask {
             await self.performCheck(plan, binaryURL: binaryURL)
         }
     }
@@ -482,11 +637,12 @@ final class AppState {
         let stateBefore = runStates[plan.id] ?? .idle
         runStates[plan.id] = .checking
         let startedAt = Date()
+        let damagedBefore = plan.lastCheck?.damagedPacks ?? []
         do {
             let credentials = try credentials(for: plan)
             let runner = ResticRunner(binaryURL: binaryURL)
-            try await runner.runIgnoringOutput(
-                .check,
+            try await runner.check(
+                damagedPacks: damagedBefore,
                 destination: plan.destination,
                 credentials: credentials
             )
@@ -497,18 +653,39 @@ final class AppState {
             ))
             runStates[plan.id] = stateBefore
             // Success is silent — the plan row's "Verified" line is enough.
+        } catch let error as ResticError where error.isRepositoryLocked {
+            // `check` needs an exclusive lock, so another program using the
+            // repository stops it before it looks at anything. Not a failed
+            // verification: the row says what happened, the last real result
+            // stands, and the next backup tries again.
+            if let index = plans.firstIndex(where: { $0.id == plan.id }) {
+                plans[index].checkLockMessage = error.localizedDescription
+            }
+            try? await planStore.save(plans)
+            runStates[plan.id] = stateBefore
         } catch {
-            let message = (error as? ResticError)?.localizedDescription ?? error.localizedDescription
+            var message = (error as? ResticError)?.localizedDescription ?? error.localizedDescription
+            let damaged = CheckData.damagedPacks(in: message)
+            if !damaged.isEmpty {
+                // restic opens with a pack's id and the errors in it. Say
+                // first what that means; its repair steps follow, without
+                // the usual "Backup command failed", since no backup did.
+                if case .commandFailed(_, let output)? = error as? ResticError { message = output }
+                message = String(localized: "Some of the backed-up data is damaged, so files that need it can't be restored from this backup.") + "\n\n" + message
+            }
+            // The earlier ones stay on the list: this check stopped at the
+            // first pack that is still damaged.
+            let stillDamaged = damagedBefore.union(damaged)
             await finishCheck(plan, record: CheckRunRecord(
                 date: startedAt,
                 success: false,
                 duration: Date().timeIntervalSince(startedAt),
-                errorMessage: message
+                errorMessage: message,
+                damagedPacks: stillDamaged.isEmpty ? nil : stillDamaged
             ))
-            // Back to idle, not `stateBefore`: a post-backup `.succeeded`
-            // would keep the health dot green while the persistent
-            // failed-check line (read in the idle branch) must turn it red.
-            runStates[plan.id] = .idle
+            // The failed check shows through `health`, whatever the state,
+            // so the row can go on saying what the backup itself did.
+            runStates[plan.id] = stateBefore
             await NotificationService.postCheckFailed(planName: plan.name, message: message)
         }
     }
@@ -516,6 +693,7 @@ final class AppState {
     private func finishCheck(_ plan: BackupPlan, record: CheckRunRecord) async {
         if let index = plans.firstIndex(where: { $0.id == plan.id }) {
             plans[index].lastCheck = record
+            plans[index].checkLockMessage = nil
         }
         try? await planStore.save(plans)
     }
@@ -556,7 +734,7 @@ final class AppState {
                 .previewBackup(
                     sources: plan.sourcePaths,
                     excludes: plan.excludePatterns,
-                    tag: ResticCommand.snapshotTag,
+                    tag: ResticCommand.snapshotTags(planID: plan.id),
                     performance: plan.performance,
                     options: plan.backupOptions
                 ),
@@ -593,8 +771,8 @@ final class AppState {
     /// until the other backup finishes, which is the correct outcome.
     ///
     /// The backup follows because clearing a lock is never the goal in
-    /// itself; it also re-runs the retention pass, which is what the lock was
-    /// really holding up.
+    /// itself; the check or retention pass the lock was really holding up is
+    /// due again on its tail (`CheckPolicy`, `PrunePolicy`).
     func unlockRepository(_ plan: BackupPlan) {
         guard !isResticBusy else { return }
         guard let binaryURL = resticBinaryURL else {
@@ -602,7 +780,7 @@ final class AppState {
             return
         }
         runStates[plan.id] = .unlocking
-        Task {
+        resticTask { [self] in
             do {
                 let credentials = try credentials(for: plan)
                 let runner = ResticRunner(binaryURL: binaryURL)
@@ -636,8 +814,11 @@ final class AppState {
         do {
             let credentials = try credentials(for: plan)
             let runner = ResticRunner(binaryURL: binaryURL)
-            try await runner.runIgnoringOutput(
-                .forget(retention: plan.retention, performance: plan.performance),
+            try await runner.applyRetention(
+                planID: plan.id,
+                retention: plan.retention,
+                performance: plan.performance,
+                mustKeep: plan.snapshotRetentionMustKeep,
                 destination: plan.destination,
                 credentials: credentials
             )
@@ -666,12 +847,15 @@ final class AppState {
             //
             // A lock is the exception, and the reason `blockedByLock` exists.
             // `forget --prune` needs an exclusive lock, so one stale lock
-            // blocks it every week from here on while backups keep succeeding
-            // — a plan that looks healthy and quietly never reclaims a byte.
-            // The row surfaces that one and offers the unlock; retrying on a
-            // weekly timer would never have cleared it.
+            // blocks it every time while backups keep succeeding — a plan
+            // that looks healthy and quietly never reclaims a byte. The row
+            // surfaces that one and offers the unlock, and the pass is due
+            // again at the next backup. Only the first one notifies: hourly
+            // backups would repeat it all day.
             runStates[plan.id] = stateBefore
-            await NotificationService.postPruneFailed(planName: plan.name, message: message)
+            if !(blockedByLock && plan.lastPrune?.blockedByLock == true) {
+                await NotificationService.postPruneFailed(planName: plan.name, message: message)
+            }
         }
     }
 

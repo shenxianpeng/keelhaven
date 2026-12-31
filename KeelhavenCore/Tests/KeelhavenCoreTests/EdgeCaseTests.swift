@@ -110,7 +110,16 @@ final class DestinationDisplayNameTests: XCTestCase {
 final class ResticCommandExtraTests: XCTestCase {
     func testStatsAndCheckArguments() {
         XCTAssertEqual(ResticCommand.stats.arguments, ["stats", "--json"])
-        XCTAssertEqual(ResticCommand.check.arguments, ["check"])
+        XCTAssertEqual(
+            ResticCommand.check(data: .sample(size: "1G")).arguments, ["check", "--read-data-subset=1G"]
+        )
+        // restic numbers the parts from 1.
+        XCTAssertEqual(
+            ResticCommand.check(data: .packs(firstByte: 0)).arguments, ["check", "--read-data-subset=1/256"]
+        )
+        XCTAssertEqual(
+            ResticCommand.check(data: .packs(firstByte: 255)).arguments, ["check", "--read-data-subset=256/256"]
+        )
     }
 }
 

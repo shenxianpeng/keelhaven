@@ -29,7 +29,14 @@ public struct BackupPlan: Codable, Identifiable, Hashable, Sendable {
     public var createdAt: Date
     public var lastRun: BackupRunRecord?
     public var lastCheck: CheckRunRecord?
+    /// restic's message when the latest check could not start because the
+    /// repository was locked; nil once a check has run. Kept apart from
+    /// `lastCheck`: a lock says nothing about the repository's health, so it
+    /// must neither read as a failed check nor replace the last real result.
+    public var checkLockMessage: String?
     public var lastPrune: PruneRunRecord?
+    /// The snapshot retention must not delete. See `FullestSnapshot`.
+    public var fullestSnapshot: FullestSnapshot?
 
     public static let defaultExcludePatterns: [String] = [
         ".DS_Store",
@@ -53,7 +60,9 @@ public struct BackupPlan: Codable, Identifiable, Hashable, Sendable {
         createdAt: Date = Date(),
         lastRun: BackupRunRecord? = nil,
         lastCheck: CheckRunRecord? = nil,
-        lastPrune: PruneRunRecord? = nil
+        checkLockMessage: String? = nil,
+        lastPrune: PruneRunRecord? = nil,
+        fullestSnapshot: FullestSnapshot? = nil
     ) {
         self.id = id
         self.name = name
@@ -69,7 +78,29 @@ public struct BackupPlan: Codable, Identifiable, Hashable, Sendable {
         self.createdAt = createdAt
         self.lastRun = lastRun
         self.lastCheck = lastCheck
+        self.checkLockMessage = checkLockMessage
         self.lastPrune = lastPrune
+        self.fullestSnapshot = fullestSnapshot
+    }
+
+    /// Whether this plan reads from or writes to the volume mounted at `path`.
+    public func usesVolume(at path: String) -> Bool {
+        let volume = path.hasSuffix("/") ? path : path + "/"
+        var paths = sourcePaths
+        if case .local(let destinationPath) = destination {
+            paths.append(destinationPath)
+        }
+        return paths.contains { ($0 + "/").hasPrefix(volume) }
+    }
+
+    /// The snapshot a retention pass has to spare now: the fullest one, when
+    /// the newest lacks something it has. Nil when the newest is as full,
+    /// since every policy keeps the newest anyway.
+    public var snapshotRetentionMustKeep: String? {
+        guard let lastRun, !lastRun.success,
+              let fullest = fullestSnapshot?.snapshotID, fullest != lastRun.snapshotID
+        else { return nil }
+        return fullest
     }
 
     /// Plans saved before scheduled checks, retention or the performance
@@ -100,6 +131,8 @@ public struct BackupPlan: Codable, Identifiable, Hashable, Sendable {
         createdAt = try container.decode(Date.self, forKey: .createdAt)
         lastRun = try container.decodeIfPresent(BackupRunRecord.self, forKey: .lastRun)
         lastCheck = try container.decodeIfPresent(CheckRunRecord.self, forKey: .lastCheck)
+        checkLockMessage = try container.decodeIfPresent(String.self, forKey: .checkLockMessage)
         lastPrune = try container.decodeIfPresent(PruneRunRecord.self, forKey: .lastPrune)
+        fullestSnapshot = try container.decodeIfPresent(FullestSnapshot.self, forKey: .fullestSnapshot)
     }
 }

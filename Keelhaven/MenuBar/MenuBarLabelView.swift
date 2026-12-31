@@ -28,7 +28,7 @@ struct MenuBarLabelView: View {
             .onReceive(NotificationCenter.default.publisher(for: .keelhavenReopen)) { _ in
                 // Explicit user intent: no plans → welcome (regardless of
                 // earlier dismissal); plans exist → explain where the app lives.
-                if appState.plans.isEmpty {
+                if appState.plans.isEmpty, appState.planLoadError == nil {
                     openWelcome()
                 } else {
                     showAlreadyRunningAlert()

@@ -3,7 +3,7 @@
 
 .DEFAULT_GOAL := help
 
-.PHONY: help bootstrap test bench-remote restic build dmg release install update dev-site deploy-site metrics download-stats clean
+.PHONY: help bootstrap test test-app bench-remote restic build dmg release install update dev-site deploy-site metrics clean
 
 help: ## List available targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-14s %s\n", $$1, $$2}'
@@ -14,6 +14,12 @@ bootstrap: ## Install development dependencies via Homebrew
 test: ## Run KeelhavenCore tests (incl. the real-restic integration suite)
 	swift test --package-path KeelhavenCore
 
+# Needs restic only because XcodeGen refuses a project with missing files.
+test-app: restic ## Run the app's own tests (menu bar panel); never launches Keelhaven
+	xcodegen generate
+	xcodebuild test -project Keelhaven.xcodeproj -scheme KeelhavenTests \
+		-derivedDataPath build -packageAuthorizationProvider netrc CODE_SIGNING_ALLOWED=NO
+
 bench-remote: ## Measure restic ls latency against S3/SFTP at injected round trips
 	./Scripts/bench-remote-ls.sh
 
@@ -23,7 +29,7 @@ restic: ## Vendor the universal restic binary that gets bundled into the app
 build: restic ## Build a Release Keelhaven.app from the working tree
 	xcodegen generate
 	xcodebuild -project Keelhaven.xcodeproj -scheme Keelhaven \
-		-configuration Release -derivedDataPath build build
+		-configuration Release -derivedDataPath build -packageAuthorizationProvider netrc build
 
 dmg: build ## Package the Release build into Keelhaven.dmg (ad-hoc signed locally)
 	./Scripts/make-dmg.sh
@@ -47,6 +53,7 @@ deploy-site: ## Build site/ and push it to keelhaven-site's gh-pages (manual dep
 metrics: ## Print stars, release downloads and 14-day repository traffic
 	./Scripts/metrics.sh
 
+.PHONY: download-stats
 download-stats: ## Print the website's DMG downloads counted at dl.keelhaven.app (make download-stats DAYS=90)
 	./Scripts/download-stats.sh $(DAYS)
 

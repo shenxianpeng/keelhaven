@@ -16,9 +16,10 @@ const defaults = {
   plan1StatusStarting: 'Backing up…',
   plan1StatusDone: 'Backed up 1 second ago',
   plan2Name: 'Photos',
-  plan2Sched: 'Every hour',
+  plan2Sched: 'Every 4 hours',
   plan2Status: 'Backed up 26 minutes ago',
   backUpNow: 'Back Up Now',
+  stop: 'Stop',
   addPlan: 'Add Backup Plan…',
   startAtLogin: 'Start at Login',
   quit: 'Quit Keelhaven',
@@ -37,7 +38,7 @@ const t = computed(() => ({
   <!-- An animated recreation of the real menu bar popover, drawn from the
        SwiftUI sources (MenuBarView / PlanStatusRow) so it can't drift into
        showing UI the app doesn't have. Pure CSS, one ~12s loop: idle → the
-       cursor clicks Back Up Now → the spinner the app shows before restic
+       cursor clicks Back Up Now, which turns into Stop → the spinner the app shows before restic
        reports anything → the bar and its percentage → done, with the
        completion notification the app actually posts. All timing lives in
        landing.css under .kh-demo-*. -->
@@ -75,7 +76,12 @@ const t = computed(() => ({
         <div class="kh-demo-plan-body">
           <div class="kh-demo-plan-top">
             <span class="kh-demo-plan-name">{{ t.plan1Name }}</span>
-            <span class="kh-demo-runbtn kh-demo-runbtn-1">{{ t.backUpNow }}</span>
+            <!-- Back Up Now turns into Stop for as long as the run lasts,
+                 as PlanStatusRow's trailingControl does. -->
+            <span class="kh-demo-btnslot">
+              <span class="kh-demo-runbtn kh-demo-runbtn-1">{{ t.backUpNow }}</span>
+              <span class="kh-demo-runbtn kh-demo-stopbtn">{{ t.stop }}</span>
+            </span>
             <svg class="kh-demo-more" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><circle cx="7.5" cy="12" r="1.15" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.15" fill="currentColor" stroke="none"/><circle cx="16.5" cy="12" r="1.15" fill="currentColor" stroke="none"/></svg>
           </div>
           <div class="kh-demo-plan-dest">/Volumes/Harbor</div>

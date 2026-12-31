@@ -43,6 +43,7 @@ final class ModelRoundTripTests: XCTestCase {
 
     func testScheduleRoundTrip() throws {
         XCTAssertEqual(try roundTrip(Schedule.hourly), .hourly)
+        XCTAssertEqual(try roundTrip(Schedule.everyHours(6)), .everyHours(6))
         XCTAssertEqual(try roundTrip(Schedule.daily(hour: 3, minute: 15)), .daily(hour: 3, minute: 15))
         XCTAssertEqual(
             try roundTrip(Schedule.weekly(weekday: 6, hour: 8, minute: 30)),
@@ -72,7 +73,8 @@ final class ModelRoundTripTests: XCTestCase {
                 success: false,
                 duration: 12.5,
                 errorMessage: "error: load <data/1234>: invalid data returned"
-            )
+            ),
+            checkLockMessage: "repository is already locked"
         )
         XCTAssertEqual(try roundTrip(plan), plan)
     }

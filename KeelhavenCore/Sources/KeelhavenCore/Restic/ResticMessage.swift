@@ -89,6 +89,17 @@ public struct BackupSummary: Decodable, Sendable {
     }
 }
 
+/// One entry of `restic forget --json`: the snapshots of one host and set of
+/// folders, sorted by what the policy does with them. Only the removals are
+/// read, and restic writes `null` when there are none.
+public struct ResticForgetGroup: Decodable, Sendable {
+    public struct Snapshot: Decodable, Sendable {
+        public let id: String
+    }
+
+    public let remove: [Snapshot]?
+}
+
 /// One entry of `restic snapshots --json`.
 public struct ResticSnapshot: Decodable, Identifiable, Sendable {
     public let id: String

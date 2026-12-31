@@ -102,12 +102,14 @@ final class RestoreModel {
             }
             let credentials = try appState.restoreCredentials(for: plan)
             let runner = ResticRunner(binaryURL: binaryURL)
-            let loaded = try await runner.run(
-                .snapshots,
-                destination: plan.destination,
-                credentials: credentials,
-                decoding: [ResticSnapshot].self
-            )
+            let loaded = try await appState.whileResticRuns {
+                try await runner.run(
+                    .snapshots,
+                    destination: plan.destination,
+                    credentials: credentials,
+                    decoding: [ResticSnapshot].self
+                )
+            }
             // Newest first — the most likely restore point on top.
             snapshots = loaded.sorted { $0.time > $1.time }
             selectedSnapshotIDs = Set(snapshots.prefix(1).map(\.id))
@@ -132,7 +134,7 @@ final class RestoreModel {
         }
 
         phase = .loadingContents(entriesRead: 0)
-        contentsTask = Task {
+        contentsTask = appState.resticTask { [self] in
             do {
                 guard let binaryURL = appState.resticBinaryURL else {
                     throw ResticError.binaryNotFound
@@ -270,7 +272,7 @@ final class RestoreModel {
         guard let snapshotID = selectedSnapshotID else { return }
         let includes = nodes.map(\.path)
         phase = .restoring(progress: 0)
-        Task {
+        appState.resticTask { [self] in
             do {
                 guard let binaryURL = appState.resticBinaryURL else {
                     throw ResticError.binaryNotFound
@@ -320,7 +322,7 @@ final class RestoreModel {
         guard series.stepCount > 0 else { return }
         let incomplete = incompleteSnapshotIDs
         phase = .restoringChanges(nil)
-        changesTask = Task {
+        changesTask = appState.resticTask { [self] in
             var targetURL: URL?
             do {
                 guard let binaryURL = appState.resticBinaryURL else {

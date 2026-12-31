@@ -7,12 +7,11 @@ public struct PruneRunRecord: Codable, Hashable, Sendable {
     public var success: Bool
     public var duration: TimeInterval?
     public var errorMessage: String?
-    /// Set when the pass failed because the repository was locked — the one
-    /// prune failure that never clears itself. `forget --prune` needs an
-    /// exclusive lock, so a lock left behind by an interrupted run blocks it
-    /// forever, while plain backups carry on unaffected (they share a
-    /// non-exclusive lock). Optional so plans written before this field
-    /// decode unchanged.
+    /// Set when the pass failed because the repository was locked.
+    /// `forget --prune` needs an exclusive lock, so any other lock blocks it,
+    /// while plain backups carry on unaffected (they share a non-exclusive
+    /// lock). A lock left behind by an interrupted run stays until someone
+    /// unlocks. Optional so plans written before this field decode unchanged.
     public var blockedByLock: Bool?
 
     public init(

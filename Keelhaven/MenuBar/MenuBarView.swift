@@ -4,7 +4,7 @@ import KeelhavenCore
 struct MenuBarView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.openWindow) private var openWindow
-    @State private var startAtLogin = LoginItemService.isEnabled
+    @State private var startAtLogin = false
     @State private var plansHeight: CGFloat = 0
 
     /// About four plan rows; the fifth peeks out to hint at scrollability,
@@ -37,6 +37,12 @@ struct MenuBarView: View {
                     .foregroundStyle(.orange)
             }
 
+            if let planLoadError = appState.planLoadError {
+                Label(planLoadError, systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+            }
+
             if appState.resticBinaryURL == nil {
                 // Deliberately the same sentence the failure path throws, read
                 // straight off the error rather than restated here: the two
@@ -61,11 +67,15 @@ struct MenuBarView: View {
                     .foregroundStyle(.red)
             }
 
-            if let update = appState.availableUpdate {
+            if appState.updateWaitsForRestic {
+                Label("The update installs when restic is done", systemImage: "clock.arrow.circlepath")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            } else if let version = appState.availableUpdateVersion {
                 Button {
-                    NSWorkspace.shared.open(update.dmgURL)
+                    appState.checkForUpdates()
                 } label: {
-                    Label(String(localized: "New version \(update.version) available"), systemImage: "arrow.down.circle.fill")
+                    Label(String(localized: "New version \(version) available"), systemImage: "arrow.down.circle.fill")
                         .font(.callout)
                         .foregroundStyle(.blue)
                 }
@@ -76,8 +86,12 @@ struct MenuBarView: View {
 
             if appState.plans.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Nothing is backed up yet.")
-                        .foregroundStyle(.secondary)
+                    // Wrong when there are plans that could not be read;
+                    // the message above covers that.
+                    if appState.planLoadError == nil {
+                        Text("Nothing is backed up yet.")
+                            .foregroundStyle(.secondary)
+                    }
                     Button {
                         openWizard()
                     } label: {
@@ -135,13 +149,15 @@ struct MenuBarView: View {
                     .controlSize(.small)
                     .tint(.green)
                     .onChange(of: startAtLogin) { _, newValue in
-                        do {
-                            try LoginItemService.setEnabled(newValue)
-                        } catch {
-                            startAtLogin = LoginItemService.isEnabled
-                        }
+                        guard newValue != appState.startsAtLogin else { return }
+                        appState.setStartsAtLogin(newValue)
+                        startAtLogin = appState.startsAtLogin
+                    }
+                    .onChange(of: appState.startsAtLogin, initial: true) { _, newValue in
+                        startAtLogin = newValue
                     }
             }
+            .onAppear { appState.refreshStartsAtLogin() }
 
             Button {
                 NSApplication.shared.terminate(nil)
@@ -159,6 +175,10 @@ struct MenuBarView: View {
         }
         .padding(16)
         .frame(width: 340)
+        // Always full height: offered less, a wrapping message would drop
+        // lines instead, and the panel would then fit the shortened text.
+        .fixedSize(horizontal: false, vertical: true)
+        .background(PanelFitter())
     }
 
     private var attentionCount: Int {
@@ -177,6 +197,40 @@ struct MenuBarView: View {
         openWindow(id: WindowID.wizard)
         // LSUIElement apps don't come forward on their own.
         NSApp.activate(ignoringOtherApps: true)
+    }
+}
+
+/// Keeps the MenuBarExtra panel exactly as tall as its content. In an app
+/// built with an SDK older than macOS 26, SwiftUI gets this wrong both ways:
+/// the first open comes up too short and cuts off the top and bottom, and
+/// when a failure message or a cleanup line goes away the panel keeps the
+/// taller size, with an empty band of glass above and below (#105). Releases
+/// are built with such an SDK; a local build with Xcode 26 hides the problem.
+/// This sits behind the whole panel, so its own height is the content's.
+private struct PanelFitter: NSViewRepresentable {
+    func makeNSView(context _: Context) -> NSView { FittingView() }
+
+    func updateNSView(_ _: NSView, context _: Context) {
+        // Nothing to update: the view follows its own layout.
+    }
+
+    private final class FittingView: NSView {
+        private var isResizing = false
+
+        override func layout() {
+            super.layout()
+            guard !isResizing, let window else { return }
+            let height = ceil(bounds.height)
+            var content = window.contentRect(forFrameRect: window.frame)
+            guard height > 0, height != content.height else { return }
+            // AppKit's origin is the bottom-left corner. Move it, so the top
+            // edge stays against the menu bar.
+            content.origin.y = content.maxY - height
+            content.size.height = height
+            isResizing = true
+            window.setFrame(window.frameRect(forContentRect: content), display: true)
+            isResizing = false
+        }
     }
 }
 

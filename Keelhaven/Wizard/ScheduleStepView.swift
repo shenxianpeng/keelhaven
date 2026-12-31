@@ -13,9 +13,13 @@ struct ScheduleStepView: View {
                 Text("How often should it run?")
                     .font(.title3)
 
-                ScheduleEditor(kind: $model.scheduleKind, dailyTime: $model.dailyTime, weekday: $model.weekday)
+                ScheduleEditor(kind: $model.scheduleKind, dailyTime: $model.dailyTime, weekday: $model.weekday, hours: $model.hourInterval)
 
                 firstBackupRow
+
+                if model.offersStartAtLogin {
+                    startAtLoginRow
+                }
 
                 customizeSection
 
@@ -49,11 +53,23 @@ struct ScheduleStepView: View {
         }
     }
 
+    /// The text above promises to catch up after the Mac was off. That only
+    /// holds if something opens Keelhaven again.
+    private var startAtLoginRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle("Start Keelhaven at login", isOn: $model.startsAtLogin)
+                .toggleStyle(.checkbox)
+            Text("Backups only run while Keelhaven is open.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
     /// Says what will actually happen, naming the concrete time when the first
     /// backup is going to wait for it — "at the next scheduled time" alone
     /// leaves the user doing the arithmetic.
     private var firstBackupExplanation: String {
-        let schedule = Schedule(kind: model.scheduleKind, dailyTime: model.dailyTime, weekday: model.weekday)
+        let schedule = Schedule(kind: model.scheduleKind, dailyTime: model.dailyTime, weekday: model.weekday, hours: model.hourInterval)
         if model.firstBackupStartsOnCreation {
             return String(localized: "The first backup starts as soon as you create the plan. After that, backups run on this schedule, catching up automatically if your Mac was asleep or off.")
         }
@@ -131,7 +147,7 @@ struct ScheduleStepView: View {
             summaryRow(label: String(localized: "Destination"), value: model.buildDraft().destination.displayName)
             summaryRow(
                 label: String(localized: "Schedule"),
-                value: Schedule(kind: model.scheduleKind, dailyTime: model.dailyTime, weekday: model.weekday).displayText
+                value: Schedule(kind: model.scheduleKind, dailyTime: model.dailyTime, weekday: model.weekday, hours: model.hourInterval).displayText
             )
         }
     }

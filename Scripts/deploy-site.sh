@@ -23,7 +23,7 @@ command -v gh >/dev/null || {
   echo "Needs the GitHub CLI (brew install gh) — refusing to deploy without the DMG mirror." >&2
   exit 1
 }
-rm -rf site/public/downloads site/public/latest.json
+rm -rf site/public/downloads site/public/latest.json site/public/appcast.xml
 mkdir -p site/public/downloads
 if info=$(gh release view --repo shenxianpeng/keelhaven --json tagName,assets \
     --jq '([.assets[] | select(.name | endswith(".dmg"))][0] // {}) as $dmg
@@ -45,6 +45,12 @@ if info=$(gh release view --repo shenxianpeng/keelhaven --json tagName,assets \
     fi
     printf '{"version": "%s", "dmgURL": "https://keelhaven.app/downloads/%s"}\n' \
       "${tag#v}" "$asset" > site/public/latest.json
+    # Same as website.yml: the signed update feed, byte for byte.
+    if gh release download "$tag" --repo shenxianpeng/keelhaven --pattern appcast.xml --dir site/public --clobber 2>/dev/null; then
+      echo "Mirroring appcast.xml ($tag)."
+    else
+      echo "⚠️  Release $tag has no appcast.xml — installed apps will not be offered it."
+    fi
   else
     echo "Latest release $tag has no .dmg asset — deploying without a DMG mirror."
   fi

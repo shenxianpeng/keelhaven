@@ -40,6 +40,47 @@ final class SchedulePolicyTests: XCTestCase {
         XCTAssertEqual(next, utcDate(2026, 8, 14, 11, 30))
     }
 
+    /// Counted from the last run, like hourly (issue #113).
+    func testEveryHoursNextRun() {
+        let reference = utcDate(2026, 8, 14, 22, 30)
+        let next = SchedulePolicy.nextRun(for: .everyHours(4), after: reference, calendar: calendar)
+        XCTAssertEqual(next, utcDate(2026, 8, 15, 2, 30))
+    }
+
+    /// A 0 or a negative number from a hand-edited plans file must not make
+    /// the plan due on every tick.
+    func testEveryHoursIsNeverShorterThanAnHour() {
+        let reference = utcDate(2026, 8, 14, 10, 30)
+        for hours in [0, -3] {
+            let next = SchedulePolicy.nextRun(for: .everyHours(hours), after: reference, calendar: calendar)
+            XCTAssertEqual(next, utcDate(2026, 8, 14, 11, 30), "\(hours)")
+        }
+    }
+
+    func testEveryHoursPlanIsDueOnlyAfterTheInterval() {
+        let plan = makePlan(schedule: .everyHours(6), lastRun: utcDate(2026, 8, 14, 10, 0))
+        XCTAssertFalse(SchedulePolicy.isDue(plan, now: utcDate(2026, 8, 14, 15, 59), calendar: calendar))
+        XCTAssertTrue(SchedulePolicy.isDue(plan, now: utcDate(2026, 8, 14, 16, 0), calendar: calendar))
+    }
+
+    func testHourIntervalsAllDivideADay() {
+        XCTAssertEqual(Schedule.hourIntervals, [1, 2, 3, 4, 6, 8, 12])
+        XCTAssertTrue(Schedule.hourIntervals.allSatisfy { 24 % $0 == 0 })
+    }
+
+    /// One hour stays `.hourly`, which 0.9.7 and earlier can read.
+    func testEveryOneHourIsStoredAsHourly() {
+        XCTAssertEqual(Schedule(everyHours: 1), .hourly)
+        XCTAssertEqual(Schedule(everyHours: 4), .everyHours(4))
+    }
+
+    func testHourInterval() {
+        XCTAssertEqual(Schedule.hourly.hourInterval, 1)
+        XCTAssertEqual(Schedule.everyHours(6).hourInterval, 6)
+        XCTAssertNil(Schedule.daily(hour: 21, minute: 0).hourInterval)
+        XCTAssertNil(Schedule.weekly(weekday: 1, hour: 21, minute: 0).hourInterval)
+    }
+
     func testDailyNextRunLaterSameDay() {
         let reference = utcDate(2026, 8, 14, 10, 0)
         let next = SchedulePolicy.nextRun(for: .daily(hour: 21, minute: 30), after: reference, calendar: calendar)

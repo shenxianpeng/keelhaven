@@ -221,6 +221,12 @@ final class ResticMessageParsingTests: XCTestCase {
         XCTAssertEqual(summaries[0].filesUnmodified, 308)
     }
 
+    func testDecodeForgetDryRun() throws {
+        let groups = try ResticJSON.decoder.decode([ResticForgetGroup].self, from: fixtureData("forget-dry-run.json"))
+        XCTAssertEqual(groups.count, 1)
+        XCTAssertEqual(groups[0].remove?.map { String($0.id.prefix(8)) }, ["0698cd23", "44e17147"])
+    }
+
     func testDecodeSnapshots() throws {
         let snapshots = try ResticJSON.decoder.decode([ResticSnapshot].self, from: fixtureData("snapshots.json"))
         XCTAssertEqual(snapshots.count, 2)

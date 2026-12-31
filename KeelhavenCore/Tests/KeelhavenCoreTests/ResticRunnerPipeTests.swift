@@ -155,7 +155,7 @@ final class ResticRunnerPipeTests: XCTestCase {
         """)
 
         do {
-            try await runner.runIgnoringOutput(.check, destination: destination, credentials: credentials)
+            try await runner.runIgnoringOutput(.check(data: destination.checkSample), destination: destination, credentials: credentials)
             XCTFail("Expected the run to fail")
         } catch let error as ResticError {
             XCTAssertEqual(error, .commandFailed(exitCode: 1, message: "the last word"))

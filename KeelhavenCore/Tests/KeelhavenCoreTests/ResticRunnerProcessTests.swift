@@ -51,7 +51,7 @@ final class ResticRunnerProcessTests: XCTestCase {
         let binary = try fakeBinary(script: "exit 0")
         let runner = ResticRunner(binaryURL: binary)
         try await runner.runIgnoringOutput(
-            .check, destination: destination, credentials: credentials
+            .check(data: destination.checkSample), destination: destination, credentials: credentials
         )
     }
 
@@ -60,7 +60,7 @@ final class ResticRunnerProcessTests: XCTestCase {
         let runner = ResticRunner(binaryURL: binary)
         do {
             try await runner.runIgnoringOutput(
-                .check, destination: destination, credentials: credentials
+                .check(data: destination.checkSample), destination: destination, credentials: credentials
             )
             XCTFail("Expected commandFailed")
         } catch let error as ResticError {

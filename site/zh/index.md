@@ -71,7 +71,7 @@ landing:
       items:
         - 用存在钥匙串里的密码加密
         - 只存上次之后变化的部分
-        - 每小时、每天或每周，按你定的时间跑
+        - 每隔几小时、每天或每周，按你定的时间跑
         - 定期校验仓库，默认每周一次
     arrows: [你的文件, 已加密]
     storage:
@@ -96,9 +96,10 @@ landing:
     plan1StatusStarting: 正在备份…
     plan1StatusDone: 1 秒钟前完成备份
     plan2Name: 照片
-    plan2Sched: 每小时
+    plan2Sched: 每 4 小时
     plan2Status: 26 分钟前完成备份
     backUpNow: 立即备份
+    stop: 停止
     addPlan: 添加备份计划…
     startAtLogin: 开机时自动启动
     quit: 退出 Keelhaven
@@ -175,7 +176,7 @@ const releases = computed(
 
 <ol class="kh-steps">
   <li>
-    <div class="kh-step-shot"><img src="/screenshots/wizard-zh.webp" alt="「新建备份计划」窗口，停在询问加密备份存到哪里的那一步。" width="720" height="761" loading="lazy"></div>
+    <div class="kh-step-shot"><img src="/screenshots/wizard-zh.webp" alt="「新建备份计划」窗口，停在询问加密备份存到哪里的那一步。" width="720" height="800" loading="lazy"></div>
     <h3>1 · 建一个计划</h3>
     <p>文件夹、目的地、时间表。</p>
   </li>
@@ -216,7 +217,29 @@ const releases = computed(
 
 </LandingSection>
 
-<LandingSection id="faq" eyebrow="05 · 常见问题" title="不绕弯子的回答">
+<LandingSection id="voices" band="sand" eyebrow="05 · 用户评价" title="正在用它的人怎么说">
+
+<div class="kh-voices">
+<VoiceCard name="Mike" handle="@mike4president" source="GitHub" href="https://github.com/shenxianpeng/keelhaven/issues/105#issuecomment-7702400640" note="译自英文">
+
+我也给几位家人装上了 Keelhaven。我们几台 Mac 共用一个仓库，去重已经省下了很多存储空间。这正是我用 ARQ Backup 时一直缺的。
+
+</VoiceCard>
+<VoiceCard name="Matt Washchuk" handle="@washchuk" source="GitHub" href="https://github.com/shenxianpeng/keelhaven/pull/97#issuecomment-7569395653" note="译自英文">
+
+你做的这款应用太棒了，让我能换掉 Arq。
+
+</VoiceCard>
+<VoiceCard name="Mike" handle="@mike4president" source="GitHub" href="https://github.com/shenxianpeng/keelhaven/issues/105#issuecomment-7701165212" note="译自英文">
+
+我特别喜欢它这么轻巧，在 Mac 后台安安静静地运行。
+
+</VoiceCard>
+</div>
+
+</LandingSection>
+
+<LandingSection id="faq" eyebrow="06 · 常见问题" title="不绕弯子的回答">
 
 <FaqItem question="能取代时间机器（Time Machine）吗？">
 
@@ -299,7 +322,7 @@ const releases = computed(
 </FaqItem>
 <FaqItem question="我怎么知道备份真的能用？">
 
-备份失败或没跑完不会悄无声息，引擎报的错会立刻出现在菜单栏和系统通知里。Keelhaven 还会定期用 restic 自带的完整性检查验证仓库，默认每周一次，可按计划调整；通过了就在计划行里安静记一条「已验证」，有问题才会吵你。当然，隔三差五真恢复一个文件出来，才是检验备份的金标准，用什么工具都一样。
+备份失败或没跑完不会悄无声息，引擎报的错会立刻出现在菜单栏和系统通知里。硬盘没插或服务器连不上时，会在 5 分钟后重试，再过 15 分钟，之后每小时一次；硬盘一插上，马上就备份。Keelhaven 还会定期用 restic 自带的完整性检查验证仓库，默认每周一次，可按计划调整，每次还会随机抽取一部分已存的数据读回来核对，硬盘最多 5 GB，网络最多 1 GB；通过了就在计划行里安静记一条「已验证」，有问题才会吵你。当然，隔三差五真恢复一个文件出来，才是检验备份的金标准，用什么工具都一样。
 
 </FaqItem>
 <FaqItem question="备份失败，说有文件读不到，怎么办？">
@@ -323,6 +346,13 @@ const releases = computed(
 <FaqItem question="能在终端安装吗？">
 
 能，两种方式，装的都是下载按钮那个 DMG。有 Homebrew：`brew install --cask shenxianpeng/tap/keelhaven`，以后 `brew upgrade` 自动跟进新版本。没有：`curl -fsSL https://keelhaven.app/install.sh | bash` 下载最新版并拷进「应用程序」。[脚本](https://github.com/shenxianpeng/keelhaven/blob/main/site/public/install.sh)就一页 shell，不放心可以先看一遍。
+
+</FaqItem>
+<FaqItem question="怎么更新 Keelhaven？">
+
+从 0.9.8 起，在应用里就能更新。Keelhaven 每天去 keelhaven.app 查一次，有新版本时，菜单栏面板里会多出一行提示。点它可以看到新版本并安装；也可以随时在 **关于 Keelhaven › 检查更新…** 里手动检查。不经你同意不会安装，正在备份的话，会等备份结束再装。每个更新都必须带有 Keelhaven 自己的签名，被篡改过的下载会被拒绝。
+
+0.9.8 之前的版本没法自己更新：从这个页面再下载一次新版本，用 Homebrew 装的运行 `brew upgrade` 即可。另外，在发行版用上 Developer ID 签名之前，每次更新后 macOS 都会收回「完全磁盘访问权限」，需要按「备份失败，说有文件读不到，怎么办？」里说的重新给一次。
 
 </FaqItem>
 <FaqItem question="为什么不上 Mac App Store？">

@@ -5,10 +5,19 @@
 # no-secrets path would: an ad-hoc-signed universal Keelhaven-<version>.dmg
 # attached to a GitHub Release with the first-launch note, then mirrored to
 # https://keelhaven.app/downloads/ with latest.json — which is what flips
-# the site's download button and the in-app update prompt on.
+# the site's download button on — and appcast.xml, the signed feed in-app
+# updates read (signed with the EdDSA key in this Mac's login keychain; see
+# docs/RELEASING.md § In-app updates).
 #
 # Unlike the workflow, this also runs the core tests first: with no Actions
 # quota the PR gate never ran, so this is the only gate left.
+#
+# Developer ID: when this Mac's keychain holds a "Developer ID Application"
+# identity, the release is signed with it, notarized through the notarytool
+# keychain profile $NOTARY_PROFILE (default keelhaven-notary), stapled and
+# checked against Gatekeeper, like the workflow with its secrets set; the
+# first-launch note is then left out. KEELHAVEN_ADHOC=1 forces the ad-hoc
+# path. Setup: docs/RELEASING.md § Developer ID + notarization.
 #
 # Usage: release-local.sh <version>        e.g. release-local.sh 0.2.0
 set -euo pipefail
@@ -38,31 +47,80 @@ if [[ "$branch" != "main" ]]; then
     echo "⚠️  Releasing '$branch', not main."
 fi
 
+NOTARY_PROFILE="${NOTARY_PROFILE:-keelhaven-notary}"
+export NOTARY_PROFILE
+SIGN_ID=""
+if [[ "${KEELHAVEN_ADHOC:-}" != "1" ]]; then
+    SIGN_ID=$(security find-identity -v -p codesigning \
+        | sed -n 's/.*"\(Developer ID Application: .*\)"$/\1/p' | head -n 1)
+fi
+if [[ -n "$SIGN_ID" ]]; then
+    # e.g. "Developer ID Application: Xianpeng Shen (AB12CD34EF)"
+    TEAM_ID=$(sed -n 's/.*(\([A-Z0-9]\{10\}\))$/\1/p' <<<"$SIGN_ID")
+    # Signing without notarizing would still show "Apple could not
+    # verify…", so a missing profile stops here, before anything is built.
+    if ! xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1; then
+        echo "Found \"$SIGN_ID\" but no notarytool profile \"$NOTARY_PROFILE\"." >&2
+        echo "Save one (docs/RELEASING.md), or run with KEELHAVEN_ADHOC=1." >&2
+        exit 1
+    fi
+    echo "Signing with $SIGN_ID; notarizing with profile $NOTARY_PROFILE."
+else
+    echo "No Developer ID identity: this release is ad-hoc signed, not notarized."
+fi
+
 echo "Running core tests..."
 swift test --package-path KeelhavenCore
 
-echo "Building Keelhaven $VERSION (universal, ad-hoc signed)..."
+echo "Building Keelhaven $VERSION (universal)..."
 ./Scripts/fetch-restic.sh universal
 xcodegen generate
-# Same build settings as the workflow's no-secrets path: identity "-" is
-# ad-hoc (arm64 refuses entirely unsigned binaries). The build number is the
-# commit count — there is no CI run number locally, and this stays monotonic.
+# Same build settings as the workflow: identity "-" is ad-hoc (arm64 refuses
+# entirely unsigned binaries), and a Developer ID build drops the ad-hoc-only
+# disable-library-validation entitlement and Xcode's injected get-task-allow,
+# which notarization refuses. The build number is the
+# commit count, as in the workflow: in-app updates compare build numbers.
+# netrc: resolving Sparkle's binary otherwise asks the keychain for GitHub
+# credentials it does not need, and waits on that dialog.
+if [[ -n "$SIGN_ID" ]]; then
+    SIGN_SETTINGS=(CODE_SIGN_IDENTITY="$SIGN_ID" DEVELOPMENT_TEAM="$TEAM_ID"
+        OTHER_CODE_SIGN_FLAGS=--timestamp CODE_SIGN_ENTITLEMENTS=
+        CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO)
+else
+    SIGN_SETTINGS=(CODE_SIGN_IDENTITY=-)
+fi
 xcodebuild \
     -project Keelhaven.xcodeproj \
     -scheme Keelhaven \
     -configuration Release \
     -derivedDataPath build \
     -quiet \
+    -packageAuthorizationProvider netrc \
     build \
     CODE_SIGN_STYLE=Manual \
-    CODE_SIGN_IDENTITY=- \
+    "${SIGN_SETTINGS[@]}" \
     MARKETING_VERSION="$VERSION" \
     CURRENT_PROJECT_VERSION="$(git rev-list --count HEAD)" \
     ARCHS="arm64 x86_64" \
     ONLY_ACTIVE_ARCH=NO
 
+APP=build/Build/Products/Release/Keelhaven.app
 DMG="Keelhaven-$VERSION.dmg"
-./Scripts/make-dmg.sh build/Build/Products/Release/Keelhaven.app "$DMG"
+NOTES=Scripts/first-launch-note.md
+if [[ -n "$SIGN_ID" ]]; then
+    ./Scripts/notarize.sh "$APP"
+    DMG_SIGN_IDENTITY="$SIGN_ID" ./Scripts/make-dmg.sh "$APP" "$DMG"
+    ./Scripts/notarize.sh "$DMG"
+    ./Scripts/check-gatekeeper.sh "$DMG"
+    # Notarized: nothing for anyone to allow, so no walkthrough.
+    NOTES=$(mktemp)
+    trap 'rm -f "$NOTES"' EXIT
+else
+    ./Scripts/make-dmg.sh "$APP" "$DMG"
+fi
+# Before the tag: without the signing key there is nothing to release.
+# After stapling, which rewrites the DMG that this signature covers.
+./Scripts/make-appcast.sh "$APP" "$DMG" appcast.xml
 
 echo "Tagging $TAG and publishing the release..."
 git tag "$TAG"
@@ -73,10 +131,10 @@ git tag "$TAG"
 git push origin "$TAG"
 # --notes-file is prepended to the generated notes, matching the workflow's
 # body_path + generate_release_notes combination.
-gh release create "$TAG" "$DMG" \
+gh release create "$TAG" "$DMG" appcast.xml \
     --verify-tag \
     --title "$TAG" \
-    --notes-file Scripts/first-launch-note.md \
+    --notes-file "$NOTES" \
     --generate-notes
 
 echo "Bumping the Homebrew tap..."

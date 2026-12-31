@@ -48,6 +48,24 @@ public enum ResticError: Error, Equatable, Sendable {
         return false
     }
 
+    /// True for a failure that trying again later can cure with nobody
+    /// changing a setting: a drive that is not plugged in (restic reports the
+    /// repository or the sources missing), a server out of reach, a lock held
+    /// by another Mac.
+    ///
+    /// Unreadable files are left out on purpose. They need a permission, and
+    /// each attempt would read every folder again and store one more
+    /// incomplete snapshot.
+    public var mayPassOnItsOwn: Bool {
+        switch self {
+        case .repositoryDoesNotExist, .repositoryLocked, .commandFailed:
+            return true
+        case .binaryNotFound, .repositoryAlreadyExists, .wrongPassword,
+             .someSourcesUnreadable, .outputDecodingFailed:
+            return false
+        }
+    }
+
     public static func classify(exitCode: Int32, stderr: String) -> ResticError {
         // restic ≥0.17 writes a {"message_type":"exit_error","code":…,"message":…}
         // JSON line to stderr; prefer its message over raw stderr.

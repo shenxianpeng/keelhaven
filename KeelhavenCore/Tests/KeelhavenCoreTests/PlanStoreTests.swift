@@ -52,6 +52,105 @@ final class PlanStorePersistenceTests: XCTestCase {
         XCTAssertEqual(plans, [])
     }
 
+    // MARK: - Plans that cannot be read
+
+    /// A schedule from some later version must not take the other plans down
+    /// with it, and saving must not drop it.
+    func testKeepsAPlanItCannotRead() async throws {
+        let readable = makePlan("Documents")
+        try await write(plans: [readable, makePlan("Photos")]) { entries in
+            entries[1]["schedule"] = ["monthly": ["day": 1, "share": 0.1]]
+        }
+        let before = try storedPlans()[1]
+
+        let store = PlanStore(directory: directory)
+        let loaded = try await store.load()
+        XCTAssertEqual(loaded, [readable])
+        let names = await store.unreadablePlanNames
+        XCTAssertEqual(names, ["Photos"])
+
+        let added = makePlan("Music")
+        try await store.save(loaded + [added])
+
+        let reloaded = PlanStore(directory: directory)
+        let plans = try await reloaded.load()
+        XCTAssertEqual(plans, [readable, added])
+        let after = try XCTUnwrap(storedPlans().last)
+        XCTAssertEqual(after as NSDictionary, before as NSDictionary)
+    }
+
+    func testCountsAPlanWithNoReadableName() async throws {
+        try write("[42]")
+        let store = PlanStore(directory: directory)
+        let plans = try await store.load()
+        XCTAssertEqual(plans, [])
+        let count = await store.unreadablePlanCount
+        let names = await store.unreadablePlanNames
+        XCTAssertEqual(count, 1)
+        XCTAssertEqual(names, [])
+    }
+
+    func testRenamesAFileItCannotReadInsteadOfReplacingIt() async throws {
+        // Cut short, valid JSON that is not a list, and an empty file.
+        let contents = ["[{\"name\": \"Docu", "{}", ""]
+        for content in contents {
+            try write(content)
+            let store = PlanStore(directory: directory)
+            do {
+                _ = try await store.load()
+                XCTFail("loaded \(content)")
+            } catch {
+                let count = await store.unreadablePlanCount
+                XCTAssertEqual(count, 0)
+            }
+            let plan = makePlan("New")
+            try await store.save([plan])
+            try await store.save([plan])
+            let plans = try await PlanStore(directory: directory).load()
+            XCTAssertEqual(plans, [plan])
+        }
+        let kept = try ["plans-unreadable.json", "plans-unreadable-2.json", "plans-unreadable-3.json"].map {
+            try String(contentsOf: directory.appendingPathComponent($0), encoding: .utf8)
+        }
+        XCTAssertEqual(kept, contents)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path).count, 4)
+    }
+
+    func testSavingWithoutLoadingFirstKeepsWhatCannotBeRead() async throws {
+        try write("not json")
+        try await PlanStore(directory: directory).save([])
+        XCTAssertEqual(
+            try String(contentsOf: directory.appendingPathComponent("plans-unreadable.json"), encoding: .utf8),
+            "not json"
+        )
+    }
+
+    private func makePlan(_ name: String) -> BackupPlan {
+        BackupPlan(
+            name: name, sourcePaths: ["/Users/me/\(name)"], destination: .local(path: "/Volumes/Backup/\(name)"),
+            schedule: .hourly, createdAt: Date(timeIntervalSince1970: 1_755_200_000)
+        )
+    }
+
+    private var planFile: URL { directory.appendingPathComponent("plans.json") }
+
+    private func write(_ content: String) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data(content.utf8).write(to: planFile)
+    }
+
+    /// Saves real plans, then edits their JSON.
+    private func write(plans: [BackupPlan], edit: (inout [[String: Any]]) -> Void) async throws {
+        try await PlanStore(directory: directory).save(plans)
+        var entries = try storedPlans()
+        edit(&entries)
+        try JSONSerialization.data(withJSONObject: entries).write(to: planFile)
+    }
+
+    private func storedPlans() throws -> [[String: Any]] {
+        try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: planFile)) as? [[String: Any]])
+    }
+
     func testRunHistoryAppendAndCap() async throws {
         let store = RunHistoryStore(directory: directory)
         let planID = UUID()

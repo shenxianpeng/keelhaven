@@ -63,6 +63,15 @@ enum NotificationService {
     }
 
     private static func post(_ content: UNMutableNotificationContent) async {
+        // Only an app posts. The app's tests run inside xctest, which is no
+        // app bundle, and `UNUserNotificationCenter.current()` raises an
+        // exception there instead of failing quietly.
+        guard Bundle.main.bundleURL.pathExtension == "app" else {
+            // Still give the main actor up, as a real post does: whatever
+            // waits on it gets its turn here in a test, as in the app.
+            await Task.yield()
+            return
+        }
         let request = UNNotificationRequest(
             identifier: UUID().uuidString,
             content: content,

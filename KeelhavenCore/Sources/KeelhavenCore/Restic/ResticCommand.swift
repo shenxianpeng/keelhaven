@@ -4,16 +4,17 @@ import Foundation
 /// secrets travel via environment variables, never argv (argv is visible to
 /// every process on the machine).
 public enum ResticCommand: Equatable, Sendable {
-    /// The tag every snapshot Keelhaven writes carries — and, for that
-    /// reason, the mark a retention pass looks for before it will remove
-    /// anything (see `forget`).
+    /// The tags every snapshot a plan writes carries: `keelhaven`, and one
+    /// of the plan's own. A retention pass removes only snapshots with both
+    /// (see `forget`).
     ///
-    /// One constant for both jobs because the two must never part ways:
-    /// restic matches a tag whole, so a backup tagged anything else is a
-    /// backup retention silently stops seeing. It has been `keelhaven` since
-    /// the first release, which is why narrowing `forget` to it stranded
-    /// nothing.
-    public static let snapshotTag = "keelhaven"
+    /// One string for both jobs because the two must never part ways:
+    /// `backup --tag a,b` writes both tags, and `forget --tag a,b` asks for
+    /// snapshots that have both (checked against restic 0.19.1). A backup
+    /// tagged anything else is a backup retention silently stops seeing.
+    public static func snapshotTags(planID: UUID) -> String {
+        "keelhaven,keelhaven-plan-\(planID.uuidString.lowercased())"
+    }
 
     case initRepository
     case backup(sources: [String], excludes: [String], tag: String?, performance: PerformanceOptions, options: BackupOptions)
@@ -28,28 +29,39 @@ public enum ResticCommand: Equatable, Sendable {
     case previewBackup(sources: [String], excludes: [String], tag: String?, performance: PerformanceOptions, options: BackupOptions)
     case snapshots
     case stats
-    case check
-    /// Applies a retention policy to the snapshots Keelhaven made, and
-    /// compacts the repository (`forget --prune --tag keelhaven`). No
-    /// `--json`: the output is progress text we don't parse — the exit code
-    /// decides, exactly like `check`.
+    /// Verifies the repository's structure, and reads `data` back in full.
+    /// Without the second half a check passes while stored files are damaged
+    /// beyond restoring (restic 0.19.1).
+    case check(data: CheckData)
+    /// Applies a retention policy to the snapshots this plan made, and
+    /// compacts the repository (`forget --prune --tag …`). No `--json`: the
+    /// output is progress text we don't parse — the exit code decides,
+    /// exactly like `check`.
     ///
-    /// The tag is not a parameter, on purpose. A repository can hold
-    /// snapshots Keelhaven never wrote — the wizard offers to connect to one
-    /// "created earlier … or by another Mac" — and without a filter restic
-    /// applies the keep policy to all of them: against 0.19.1, an unfiltered
-    /// `--keep-last 1` trimmed a second machine's history along with ours.
-    /// Nor may the tag ever be empty: restic reads `--tag ""` as "snapshots
-    /// with no tags", which are exactly the ones that are not ours. A
-    /// constant can be neither forgotten nor blank.
+    /// It takes the plan's id rather than a tag, on purpose. A repository can
+    /// hold snapshots this plan never wrote — the wizard offers to connect to
+    /// one "created earlier … or by another Mac" — and without a filter
+    /// restic applies the keep policy to all of them. Nor may the tag ever be
+    /// empty: restic reads `--tag ""` as "snapshots with no tags", which are
+    /// exactly the ones that are not ours. An id can be neither forgotten nor
+    /// blank.
     ///
-    /// What this does not separate is one Keelhaven plan from another: two
-    /// plans (or two Macs) sharing a repository carry the same tag, so
-    /// whichever pass runs applies its policy to both.
+    /// Not `--host`: macOS often calls itself just "Mac", so two Macs can
+    /// share a name.
+    ///
+    /// Snapshots from 0.9.6 and earlier carry only `keelhaven`. Nothing in
+    /// them says which plan they belong to, so no pass removes them.
     ///
     /// `--read-concurrency` is deliberately not passed on: it is a `backup`
     /// flag, and restic exits with a usage error when it appears here.
-    case forget(retention: RetentionPolicy, performance: PerformanceOptions)
+    case forget(planID: UUID, retention: RetentionPolicy, performance: PerformanceOptions)
+    /// What `forget` would remove, as JSON (`ResticForgetGroup`), removing
+    /// nothing. For a pass that must spare a snapshot: restic has no flag to
+    /// keep one by its id.
+    case forgetPreview(planID: UUID, retention: RetentionPolicy)
+    /// Removes exactly these snapshots and compacts the repository. The ids
+    /// must come from `forgetPreview`: restic applies no tag filter to them.
+    case forgetSnapshots(ids: [String], performance: PerformanceOptions)
     /// Reads the repository config — the cheapest command that proves a
     /// password opens an existing repository (used when adopting one).
     case catConfig
@@ -113,15 +125,22 @@ public enum ResticCommand: Equatable, Sendable {
             return ["snapshots", "--json"]
         case .stats:
             return ["stats", "--json"]
-        case .check:
-            return ["check"]
-        case .forget(let retention, let performance):
+        case .check(let data):
+            return ["check", "--read-data-subset=\(data.subset)"]
+        case .forget(let planID, let retention, let performance):
             // A prune rewrites and re-uploads pack files, so the upload cap
             // and pack size matter here for the same reasons they do during
             // a backup.
-            return ["forget", "--prune", "--tag", Self.snapshotTag]
+            return ["forget", "--prune", "--tag", Self.snapshotTags(planID: planID)]
                 + performance.arguments(includingReadConcurrency: false)
                 + retention.keepArguments
+        case .forgetPreview(let planID, let retention):
+            return ["forget", "--dry-run", "--json", "--tag", Self.snapshotTags(planID: planID)]
+                + retention.keepArguments
+        case .forgetSnapshots(let ids, let performance):
+            return ["forget", "--prune"]
+                + performance.arguments(includingReadConcurrency: false)
+                + ids
         case .catConfig:
             return ["cat", "config", "--json"]
         case .ls(let snapshotID):

@@ -13,6 +13,7 @@ final class EditPlanModel {
     var scheduleKind: ScheduleKind = .daily
     var dailyTime = Schedule.defaultDailyTime
     var weekday = Calendar.current.firstWeekday
+    var hourInterval = Schedule.defaultHourInterval
     var options = PlanOptionsDraft()
     /// The SFTP key as typed. Only meaningful for an SFTP plan.
     var sftpIdentityFile = ""
@@ -21,7 +22,7 @@ final class EditPlanModel {
     func load(from plan: BackupPlan) {
         name = plan.name
         sourcePaths = plan.sourcePaths
-        (scheduleKind, dailyTime, weekday) = plan.schedule.editorComponents
+        (scheduleKind, dailyTime, weekday, hourInterval) = plan.schedule.editorComponents
         options.load(from: plan)
         if case .sftp(let config) = plan.destination {
             isSFTP = true
@@ -43,6 +44,6 @@ final class EditPlanModel {
     }
 
     func builtSchedule() -> Schedule {
-        Schedule(kind: scheduleKind, dailyTime: dailyTime, weekday: weekday)
+        Schedule(kind: scheduleKind, dailyTime: dailyTime, weekday: weekday, hours: hourInterval)
     }
 }

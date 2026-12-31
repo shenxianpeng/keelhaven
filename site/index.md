@@ -72,7 +72,7 @@ landing:
       items:
         - Encrypts with a password kept in your Keychain
         - Stores only what changed since last time
-        - Runs hourly, daily or weekly, at your time
+        - Runs every few hours, daily or weekly, at your time
         - Verifies the repository, weekly by default
     arrows: [your files, encrypted]
     storage:
@@ -154,7 +154,7 @@ const releases = computed(
 
 <ol class="kh-steps">
   <li>
-    <div class="kh-step-shot"><img src="/screenshots/wizard.webp" alt="The New Backup Plan window, on the step that asks where the encrypted backup should go." width="720" height="761" loading="lazy"></div>
+    <div class="kh-step-shot"><img src="/screenshots/wizard.webp" alt="The New Backup Plan window, on the step that asks where the encrypted backup should go." width="720" height="800" loading="lazy"></div>
     <h3>1 · Make a plan</h3>
     <p>Folders, destination, schedule.</p>
   </li>
@@ -195,7 +195,29 @@ Nice scope — restic plus a menu bar UI is exactly the missing piece, and keepi
 
 </LandingSection>
 
-<LandingSection id="faq" eyebrow="05 · Questions" title="Straight answers">
+<LandingSection id="voices" band="sand" eyebrow="05 · In use" title="From people who use it">
+
+<div class="kh-voices">
+<VoiceCard name="Mike" handle="@mike4president" source="GitHub" href="https://github.com/shenxianpeng/keelhaven/issues/105#issuecomment-7702400640">
+
+I’ve already set up Keelhaven for a few family members, too. Deduplication across our Macs in a shared repository is already saving us a lot of storage. That’s exactly what I was missing with ARQ Backup.
+
+</VoiceCard>
+<VoiceCard name="Matt Washchuk" handle="@washchuk" source="GitHub" href="https://github.com/shenxianpeng/keelhaven/pull/97#issuecomment-7569395653">
+
+You’ve made an incredible app that is letting me replace Arq.
+
+</VoiceCard>
+<VoiceCard name="Mike" handle="@mike4president" source="GitHub" href="https://github.com/shenxianpeng/keelhaven/issues/105#issuecomment-7701165212">
+
+I especially appreciate how lightweight it is and how quietly it runs in the background on my Mac.
+
+</VoiceCard>
+</div>
+
+</LandingSection>
+
+<LandingSection id="faq" eyebrow="06 · Questions" title="Straight answers">
 
 <FaqItem question="Does this replace Time Machine?">
 
@@ -278,7 +300,7 @@ Yes. **Edit Plan → Advanced** has an upload limit in KiB/s: set it and restic 
 </FaqItem>
 <FaqItem question="How do I know the backups are actually good?">
 
-A failed or incomplete run is never silent — errors from the engine surface immediately in the menu bar and as a notification. Keelhaven also verifies each plan's repository with restic's own integrity check on a schedule — weekly by default, adjustable per plan — and a quiet "Verified" line in the plan row shows the last time it passed; only a problem speaks up. And restoring a file now and then remains the gold standard for any backup tool, ours included.
+A failed or incomplete run is never silent — errors from the engine surface immediately in the menu bar and as a notification. If the drive was unplugged or the server out of reach, Keelhaven tries again after 5 minutes, then 15, then every hour, and right away when the drive is back. Keelhaven also verifies each plan's repository with restic's own integrity check on a schedule — weekly by default, adjustable per plan — and reads back a random sample of the stored data, up to 5 GB from a drive or 1 GB over the network. A quiet "Verified" line in the plan row shows the last time it passed; only a problem speaks up. And restoring a file now and then remains the gold standard for any backup tool, ours included.
 
 </FaqItem>
 <FaqItem question="A backup failed saying some files could not be read. What do I do?">
@@ -302,6 +324,13 @@ No. Everything Keelhaven needs ships inside the app bundle, including its backup
 <FaqItem question="Can I install it from the terminal?">
 
 Two ways, both installing the same DMG the download button serves. With Homebrew, `brew install --cask shenxianpeng/tap/keelhaven` — and `brew upgrade` picks up new releases. Without it, `curl -fsSL https://keelhaven.app/install.sh | bash` downloads the latest release and copies it into Applications; the [script](https://github.com/shenxianpeng/keelhaven/blob/main/site/public/install.sh) is a short, readable page of shell if you'd rather check it first.
+
+</FaqItem>
+<FaqItem question="How do I update Keelhaven?">
+
+From inside the app, from 0.9.8 on. Keelhaven checks keelhaven.app once a day, and when a new version is out, a line in the menu bar panel says so. Click it to see the new version and install it, or check any time with **About Keelhaven › Check for Updates…**. Nothing installs until you say so, and if a backup is running, the update waits for it to finish. Every update has to carry Keelhaven's own signature, so a download that was tampered with is refused.
+
+Versions before 0.9.8 can't update themselves: download the new version from this page once, or run `brew upgrade` if you installed with Homebrew. And until releases are Developer ID-signed, macOS takes Full Disk Access away after each update, so give it again as described under *A backup failed saying some files could not be read*.
 
 </FaqItem>
 <FaqItem question="Why isn't it on the Mac App Store?">

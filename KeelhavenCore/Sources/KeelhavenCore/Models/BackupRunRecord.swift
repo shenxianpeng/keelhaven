@@ -16,6 +16,12 @@ public struct BackupRunRecord: Codable, Hashable, Sendable {
     /// `== true` at every use site — the same shape as
     /// `PruneRunRecord.blockedByLock`.
     public var skippedUnchanged: Bool?
+    /// How many runs in a row have now failed in a way that may pass on its
+    /// own (`RetryPolicy`). Nil on any other outcome, a stop included.
+    public var failedAttempts: Int?
+    /// When to try again after such a failure. Nil means the run waits for
+    /// the plan's next scheduled time.
+    public var retryAt: Date?
 
     public init(
         date: Date,
@@ -26,7 +32,9 @@ public struct BackupRunRecord: Codable, Hashable, Sendable {
         dataAddedBytes: Int64? = nil,
         duration: TimeInterval? = nil,
         errorMessage: String? = nil,
-        skippedUnchanged: Bool? = nil
+        skippedUnchanged: Bool? = nil,
+        failedAttempts: Int? = nil,
+        retryAt: Date? = nil
     ) {
         self.date = date
         self.success = success
@@ -37,5 +45,7 @@ public struct BackupRunRecord: Codable, Hashable, Sendable {
         self.duration = duration
         self.errorMessage = errorMessage
         self.skippedUnchanged = skippedUnchanged
+        self.failedAttempts = failedAttempts
+        self.retryAt = retryAt
     }
 }

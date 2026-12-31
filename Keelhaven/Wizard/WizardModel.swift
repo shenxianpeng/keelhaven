@@ -21,6 +21,7 @@ enum DestinationType: String, CaseIterable, Identifiable {
 }
 
 enum ScheduleKind: String, CaseIterable, Identifiable {
+    /// Every N hours, N from `Schedule.hourIntervals`; N = 1 is every hour.
     case hourly
     case daily
     case weekly
@@ -135,10 +136,23 @@ final class WizardModel {
     /// plan had before the checkbox existed (issue #42).
     var firstBackupStartsOnCreation = true
 
+    /// "Start Keelhaven at login", offered only while it is off. Schedules
+    /// run inside the app, so without it a restart quietly ends them.
+    private(set) var offersStartAtLogin = false
+    var startsAtLogin = false
+
+    /// Ticked for the first plan. Somebody who has plans may have turned it
+    /// off on purpose, so later ones only show it.
+    func offerStartAtLogin(alreadyOn: Bool, hasPlans: Bool) {
+        offersStartAtLogin = !alreadyOn
+        startsAtLogin = !alreadyOn && !hasPlans
+    }
+
     var scheduleKind: ScheduleKind = .daily
     var dailyTime = Calendar.current.date(bySettingHour: 21, minute: 0, second: 0, of: Date()) ?? Date()
     /// Calendar weekday (1 = Sunday); defaults to the region's first weekday.
     var weekday = Calendar.current.firstWeekday
+    var hourInterval = Schedule.defaultHourInterval
 
     var isCreating = false
     var creationError: String?
@@ -368,7 +382,7 @@ final class WizardModel {
     func buildDraft() -> PlanDraft {
         let destination = currentDestination
 
-        let schedule = Schedule(kind: scheduleKind, dailyTime: dailyTime, weekday: weekday)
+        let schedule = Schedule(kind: scheduleKind, dailyTime: dailyTime, weekday: weekday, hours: hourInterval)
 
         let trimmedName = name.trimmingCharacters(in: .whitespaces)
         return PlanDraft(
@@ -420,6 +434,7 @@ final class WizardModel {
         scheduleKind = fresh.scheduleKind
         dailyTime = fresh.dailyTime
         weekday = fresh.weekday
+        hourInterval = fresh.hourInterval
         isCreating = fresh.isCreating
         creationError = fresh.creationError
         lastAutofilledName = fresh.lastAutofilledName
@@ -458,6 +473,7 @@ final class WizardModel {
         scheduleKind = components.kind
         dailyTime = components.dailyTime
         weekday = components.weekday
+        hourInterval = components.hours
         options.load(from: plan)
         switch plan.destination {
         case .local(let path):

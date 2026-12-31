@@ -4,6 +4,7 @@ import XCTest
 /// End-to-end tests against a real restic binary. Skipped when restic is not
 /// installed, so `swift test` stays green on bare CI machines.
 final class ResticRunnerIntegrationTests: XCTestCase {
+    private let planID = UUID()
     private var workDirectory: URL!
 
     override func setUpWithError() throws {
@@ -48,7 +49,7 @@ final class ResticRunnerIntegrationTests: XCTestCase {
         // streaming backup: must yield exactly one summary carrying a snapshot id
         var summary: BackupSummary?
         let stream = runner.backupStream(
-            .backup(sources: [sourceURL.path], excludes: [".DS_Store"], tag: ResticCommand.snapshotTag, performance: .off, options: .off),
+            .backup(sources: [sourceURL.path], excludes: [".DS_Store"], tag: ResticCommand.snapshotTags(planID: planID), performance: .off, options: .off),
             destination: destination,
             credentials: credentials
         )
@@ -84,7 +85,7 @@ final class ResticRunnerIntegrationTests: XCTestCase {
         // check: a healthy repository passes the integrity check the
         // scheduled-verification feature runs
         try await runner.runIgnoringOutput(
-            .check,
+            .check(data: destination.checkSample),
             destination: destination,
             credentials: credentials
         )
@@ -92,7 +93,7 @@ final class ResticRunnerIntegrationTests: XCTestCase {
         // forget --prune with a real keep policy: exits clean and keeps the
         // only snapshot (every preset keeps the three most recent)
         try await runner.runIgnoringOutput(
-            .forget(retention: .month, performance: .off),
+            .forget(planID: planID, retention: .month, performance: .off),
             destination: destination,
             credentials: credentials
         )
@@ -159,6 +160,54 @@ final class ResticRunnerIntegrationTests: XCTestCase {
         }
     }
 
+    /// Retention that must spare one snapshot, against the real restic.
+    func testRetentionSparesTheSnapshotItMustKeep() async throws {
+        guard let binary = IntegrationTestSupport.locateRestic() else {
+            throw XCTSkip("restic is not installed; run: brew install restic")
+        }
+        let source = workDirectory.appendingPathComponent("src", isDirectory: true)
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        let destination = Destination.local(path: workDirectory.appendingPathComponent("repo").path)
+        let credentials = RepoCredentials(repositoryPassword: "integration-test-password")
+        let runner = ResticRunner(binaryURL: binary)
+        _ = try await runner.run(
+            .initRepository, destination: destination, credentials: credentials, decoding: ResticInitResult.self
+        )
+
+        var ids: [String] = []
+        for round in 1...4 {
+            try Data("round \(round)".utf8).write(to: source.appendingPathComponent("file.txt"))
+            let events = runner.backupStream(
+                .backup(sources: [source.path], excludes: [], tag: ResticCommand.snapshotTags(planID: planID), performance: .off, options: .off),
+                destination: destination, credentials: credentials
+            )
+            for try await event in events {
+                if case .summary(let summary) = event { ids.append(try XCTUnwrap(summary.snapshotID)) }
+            }
+        }
+
+        func keepLast(sparing id: String?) async throws -> Set<String> {
+            try await runner.applyRetention(
+                planID: planID, retention: .lastN(1), performance: .off, mustKeep: id,
+                destination: destination, credentials: credentials
+            )
+            let left = try await runner.run(
+                .snapshots, destination: destination, credentials: credentials, decoding: [ResticSnapshot].self
+            )
+            return Set(left.map(\.id))
+        }
+        let spared = try await keepLast(sparing: ids[1])
+        XCTAssertEqual(spared, [ids[1], ids[3]])
+        // Nothing else to remove: the pass must not fail on an empty list.
+        let again = try await keepLast(sparing: ids[1])
+        XCTAssertEqual(again, [ids[1], ids[3]])
+        let plain = try await keepLast(sparing: nil)
+        XCTAssertEqual(plain, [ids[3]])
+        // One snapshot left: restic lists nothing to remove.
+        let single = try await keepLast(sparing: ids[1])
+        XCTAssertEqual(single, [ids[3]])
+    }
+
     /// The lock path, end to end against a real restic — the exact failure
     /// the menu bar's unlock button exists for.
     ///
@@ -194,7 +243,7 @@ final class ResticRunnerIntegrationTests: XCTestCase {
         )
         // A snapshot, so the retention pass below has something real to do.
         for try await _ in runner.backupStream(
-            .backup(sources: [sourceURL.path], excludes: [], tag: ResticCommand.snapshotTag, performance: .off, options: .off),
+            .backup(sources: [sourceURL.path], excludes: [], tag: ResticCommand.snapshotTags(planID: planID), performance: .off, options: .off),
             destination: destination,
             credentials: credentials
         ) {}
@@ -254,7 +303,7 @@ final class ResticRunnerIntegrationTests: XCTestCase {
 
         // Backups are unaffected — the reason this failure hides so well.
         for try await _ in runner.backupStream(
-            .backup(sources: [sourceURL.path], excludes: [], tag: ResticCommand.snapshotTag, performance: .off, options: .off),
+            .backup(sources: [sourceURL.path], excludes: [], tag: ResticCommand.snapshotTags(planID: planID), performance: .off, options: .off),
             destination: destination,
             credentials: credentials
         ) {}
@@ -262,7 +311,7 @@ final class ResticRunnerIntegrationTests: XCTestCase {
         // Retention is not: exclusive lock, so exit code 11.
         do {
             try await runner.runIgnoringOutput(
-                .forget(retention: .year, performance: .off),
+                .forget(planID: planID, retention: .year, performance: .off),
                 destination: destination,
                 credentials: credentials
             )
@@ -284,7 +333,7 @@ final class ResticRunnerIntegrationTests: XCTestCase {
 
         // Same command, now unblocked — the recovery actually recovers.
         try await runner.runIgnoringOutput(
-            .forget(retention: .year, performance: .off),
+            .forget(planID: planID, retention: .year, performance: .off),
             destination: destination,
             credentials: credentials
         )
@@ -339,7 +388,7 @@ final class ResticRunnerIntegrationTests: XCTestCase {
         )
         var summary: BackupSummary?
         let stream = runner.backupStream(
-            .backup(sources: [sourceURL.path], excludes: [], tag: ResticCommand.snapshotTag, performance: performance, options: .off),
+            .backup(sources: [sourceURL.path], excludes: [], tag: ResticCommand.snapshotTags(planID: planID), performance: performance, options: .off),
             destination: destination,
             credentials: credentials
         )
@@ -353,7 +402,7 @@ final class ResticRunnerIntegrationTests: XCTestCase {
         // The same options on forget must be accepted too — this is where a
         // stray --read-concurrency would surface as a usage error.
         try await runner.runIgnoringOutput(
-            .forget(retention: .year, performance: performance),
+            .forget(planID: planID, retention: .year, performance: performance),
             destination: destination,
             credentials: credentials
         )
@@ -857,7 +906,7 @@ final class ResticRunnerIntegrationTests: XCTestCase {
         var snapshotID: String?
         let backup = runner.backupStream(
             .backup(
-                sources: [sourceURL.path], excludes: [], tag: ResticCommand.snapshotTag,
+                sources: [sourceURL.path], excludes: [], tag: ResticCommand.snapshotTags(planID: planID),
                 performance: .off, options: .off
             ),
             destination: destination,
@@ -902,7 +951,7 @@ final class ResticRunnerIntegrationTests: XCTestCase {
                 .write(to: sourceURL.appendingPathComponent("a.txt"))
             let stream = runner.backupStream(
                 .backup(
-                    sources: [sourceURL.path], excludes: [], tag: ResticCommand.snapshotTag,
+                    sources: [sourceURL.path], excludes: [], tag: ResticCommand.snapshotTags(planID: planID),
                     performance: .off, options: .off
                 ),
                 destination: destination,
@@ -923,7 +972,7 @@ final class ResticRunnerIntegrationTests: XCTestCase {
         XCTAssertEqual(before, 5)
 
         try await runner.runIgnoringOutput(
-            .forget(retention: .lastN(2), performance: .off),
+            .forget(planID: planID, retention: .lastN(2), performance: .off),
             destination: destination,
             credentials: credentials
         )
@@ -933,13 +982,13 @@ final class ResticRunnerIntegrationTests: XCTestCase {
 
         // And the repository is still sound after the prune rewrote it.
         try await runner.runIgnoringOutput(
-            .check,
+            .check(data: destination.checkSample),
             destination: destination,
             credentials: credentials
         )
     }
 
-    /// A retention pass must leave alone every snapshot Keelhaven did not
+    /// A retention pass must leave alone every snapshot its own plan did not
     /// make. The wizard offers to connect a plan to a repository "created
     /// earlier — by another plan, a previous install, or another Mac", so a
     /// repository holding someone else's history is a supported setup, not a
@@ -948,11 +997,13 @@ final class ResticRunnerIntegrationTests: XCTestCase {
     ///
     /// This builds the hardest version of that: foreign snapshots of the same
     /// folder, from the same host, interleaved with ours, so nothing but the
-    /// tag tells the two apart. Before the filter, `keep the last 1` left one
-    /// snapshot here; the three that were not ours to delete went with it.
-    func testRetentionLeavesSnapshotsKeelhavenDidNotMakeAlone() async throws {
+    /// tags tells them apart. Theirs are the restic command line's (no tag),
+    /// another plan's or another Mac's, and the ones Keelhaven made up to
+    /// 0.9.6, which carry no plan's tag.
+    func testRetentionLeavesSnapshotsItsPlanDidNotMakeAlone() async throws {
         let (runner, destination, credentials, sourceURL) = try await makeEmptyRepository()
 
+        let otherPlanID = UUID()
         var revision = 0
         func backUp(tag: String?) async throws -> String {
             revision += 1
@@ -972,17 +1023,17 @@ final class ResticRunnerIntegrationTests: XCTestCase {
             return try XCTUnwrap(snapshotID)
         }
 
-        // Ours carry the tag the app gives every backup; theirs are what the
-        // restic command line writes when nobody asks for a tag.
         var ours: [String] = []
         var theirs: [String] = []
         for _ in 0..<3 {
-            ours.append(try await backUp(tag: ResticCommand.snapshotTag))
+            ours.append(try await backUp(tag: ResticCommand.snapshotTags(planID: planID)))
             theirs.append(try await backUp(tag: nil))
+            theirs.append(try await backUp(tag: ResticCommand.snapshotTags(planID: otherPlanID)))
+            theirs.append(try await backUp(tag: "keelhaven"))
         }
 
         try await runner.runIgnoringOutput(
-            .forget(retention: .lastN(1), performance: .off),
+            .forget(planID: planID, retention: .lastN(1), performance: .off),
             destination: destination,
             credentials: credentials
         )
@@ -1000,7 +1051,7 @@ final class ResticRunnerIntegrationTests: XCTestCase {
 
         // And the repository is still sound after the prune rewrote it.
         try await runner.runIgnoringOutput(
-            .check,
+            .check(data: destination.checkSample),
             destination: destination,
             credentials: credentials
         )
@@ -1145,6 +1196,49 @@ final class ResticRunnerIntegrationTests: XCTestCase {
             ),
             "The unselected file must not be restored"
         )
+    }
+
+    /// restic's own check of the structure passes over damaged file contents;
+    /// reading data back finds them. The packs it names are then the ones a
+    /// later check reads, and once they are fine again it passes.
+    func testCheckFindsDamagedDataAndReadsItAgain() async throws {
+        let (runner, destination, credentials, sourceURL) = try await makeEmptyRepository()
+        try Data((0..<200_000).map { _ in UInt8.random(in: 0...255) })
+            .write(to: sourceURL.appendingPathComponent("photo.raw"))
+        _ = try await backUp(sourceURL, with: runner, to: destination, credentials: credentials)
+        func check(_ damaged: Set<UInt8>) async throws {
+            try await runner.check(damagedPacks: damaged, destination: destination, credentials: credentials)
+        }
+        try await check([])
+
+        let data = URL(fileURLWithPath: destination.repositoryLocation).appendingPathComponent("data")
+        let packs = try FileManager.default.subpathsOfDirectory(atPath: data.path)
+            .map { data.appendingPathComponent($0) }
+            .filter { !$0.hasDirectoryPath && $0.lastPathComponent.count == 64 }
+        let pack = try XCTUnwrap(packs.first { try Data(contentsOf: $0).count > 100_000 })
+        let intact = try Data(contentsOf: pack)
+        var broken = intact
+        broken[1000] ^= 0xff
+        try replace(pack, with: broken)
+
+        let firstByte = try XCTUnwrap(UInt8(pack.lastPathComponent.prefix(2), radix: 16))
+        for damaged in [[], [firstByte]] as [Set<UInt8>] {
+            do {
+                try await check(damaged)
+                XCTFail("the damage went unnoticed")
+            } catch let error as ResticError {
+                XCTAssertEqual(CheckData.damagedPacks(in: error.localizedDescription), [firstByte])
+            }
+        }
+
+        try replace(pack, with: intact)
+        try await check([firstByte, firstByte &+ 1])
+    }
+
+    /// restic makes its files read-only.
+    private func replace(_ file: URL, with data: Data) throws {
+        try FileManager.default.removeItem(at: file)
+        try data.write(to: file)
     }
 
     /// A real snapshot's listing is far bigger than a pipe. restic writes

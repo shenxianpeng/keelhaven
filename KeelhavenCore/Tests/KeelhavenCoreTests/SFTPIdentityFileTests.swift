@@ -108,8 +108,8 @@ final class SFTPIdentityFileTests: XCTestCase {
         let destination = Destination.sftp(config(key: "/Users/me/.ssh/id_nas"))
         let credentials = RepoCredentials(repositoryPassword: "x")
 
-        try await runner.runIgnoringOutput(.check, destination: destination, credentials: credentials)
-        XCTAssertEqual(try lines(of: log), destination.resticOptions + ["check"])
+        try await runner.runIgnoringOutput(.check(data: destination.checkSample), destination: destination, credentials: credentials)
+        XCTAssertEqual(try lines(of: log), destination.resticOptions + ["check", "--read-data-subset=1G"])
 
         for try await _ in runner.listStream(.ls(snapshotID: "abc"), destination: destination, credentials: credentials) {}
         XCTAssertEqual(try lines(of: log), destination.resticOptions + ["ls", "abc", "--json"])

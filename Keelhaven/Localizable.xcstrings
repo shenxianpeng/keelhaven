@@ -116,6 +116,16 @@
         }
       }
     },
+    "%lld hours": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 小时"
+          }
+        }
+      }
+    },
     "%lld new files and %lld changed, about %@ to store.": {
       "localizations": {
         "en": {
@@ -603,6 +613,16 @@
         }
       }
     },
+    "Backups only run while Keelhaven is open.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只有 Keelhaven 开着时，备份才会运行。"
+          }
+        }
+      }
+    },
     "Bucket": {
       "localizations": {
         "zh-Hans": {
@@ -639,6 +659,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "限制备份的上传速度，免得整条带宽被占满。只对备份到服务器有效，备份到本地磁盘时不起作用。"
+          }
+        }
+      }
+    },
+    "Check blocked by a repository lock": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "验证被仓库的锁挡住了"
+          }
+        }
+      }
+    },
+    "Checks the repository after a backup and reads back a random sample of the stored data: up to 5 GB from a drive, 1 GB over the network. Only speaks up when something is wrong.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份完成后检查仓库，并随机抽取一部分已存的数据读回来核对：硬盘最多 5 GB，网络最多 1 GB。只在发现问题时才提醒。"
           }
         }
       }
@@ -779,16 +819,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "拷贝版本信息"
-          }
-        }
-      }
-    },
-    "Could not load backup plans: %@": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法读取备份计划：%@"
           }
         }
       }
@@ -1073,6 +1103,26 @@
         }
       }
     },
+    "Every": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每"
+          }
+        }
+      }
+    },
+    "Every %lld hours": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每 %lld 小时"
+          }
+        }
+      }
+    },
     "Every day": {
       "localizations": {
         "zh-Hans": {
@@ -1263,12 +1313,32 @@
         }
       }
     },
+    "hour": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小时"
+          }
+        }
+      }
+    },
     "How often should it run?": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "多久备份一次？"
+          }
+        }
+      }
+    },
+    "Interval": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "间隔"
           }
         }
       }
@@ -1322,6 +1392,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keelhaven 需要 restic %@ 或更新版本。请用以下命令更新：brew upgrade restic"
+          }
+        }
+      }
+    },
+    "Keelhaven will not start at login": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keelhaven 不会在开机时自动启动"
           }
         }
       }
@@ -1606,6 +1686,16 @@
         }
       }
     },
+    "Not running, because Keelhaven could not read them: %@. They are still saved. Updating Keelhaven may bring them back.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以下备份计划无法读取，没有在运行：%@。它们仍然保存着，更新 Keelhaven 后可能会恢复。"
+          }
+        }
+      }
+    },
     "Nothing has changed since the last backup, so a backup right now would store nothing new.\n\nNothing was written — this was only a preview.": {
       "localizations": {
         "zh-Hans": {
@@ -1682,6 +1772,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "星期"
+          }
+        }
+      }
+    },
+    "Open Login Items Settings…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开“登录项”设置…"
           }
         }
       }
@@ -2074,16 +2174,6 @@
         }
       }
     },
-    "Runs restic's own repository check after a backup, and only speaks up when something is wrong.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在备份完成后运行 restic 自带的仓库检查，只在发现问题时才出声提醒。"
-          }
-        }
-      }
-    },
     "S3, SFTP, REST server, or an existing repository": {
       "localizations": {
         "zh-Hans": {
@@ -2254,6 +2344,16 @@
         }
       }
     },
+    "Some backup plans are not running, because Keelhaven could not read them. They are still saved. Updating Keelhaven may bring them back.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分备份计划无法读取，没有在运行。它们仍然保存着，更新 Keelhaven 后可能会恢复。"
+          }
+        }
+      }
+    },
     "Some files could not be read": {
       "localizations": {
         "zh-Hans": {
@@ -2264,12 +2364,32 @@
         }
       }
     },
+    "Some of the backed-up data is damaged, so files that need it can't be restored from this backup.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分备份数据已损坏，用到这些数据的文件无法从这个备份恢复。"
+          }
+        }
+      }
+    },
     "Start at Login": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "开机时自动启动"
+          }
+        }
+      }
+    },
+    "Start Keelhaven at login": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开机时自动启动 Keelhaven"
           }
         }
       }
@@ -2793,6 +2913,26 @@
     "s3.amazonaws.com": {
       "shouldTranslate": false
     },
+    "Your backup plan was created, but macOS did not allow Keelhaven to start at login. Turn it on under Login Items in System Settings, or open Keelhaven yourself after each restart.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份计划已创建，但 macOS 没有允许 Keelhaven 在开机时自动启动。请在“系统设置”的“登录项”中打开它，或者每次重启后自己打开 Keelhaven。"
+          }
+        }
+      }
+    },
+    "Your saved backup plans could not be read, so they are not running. The file is kept, even if you create a new plan. %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存的备份计划无法读取，没有在运行。即使新建计划，原文件也会保留。%@"
+          }
+        }
+      }
+    },
     "“%@” is busy right now": {
       "localizations": {
         "zh-Hans": {
@@ -3306,6 +3446,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%@”只包含下一个快照的一部分。其中的更改清单列出了应有的全部内容。"
+          }
+        }
+      }
+    },
+    "Check for Updates…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查更新…"
+          }
+        }
+      }
+    },
+    "The update installs when restic is done": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "restic 完成后再安装更新"
           }
         }
       }

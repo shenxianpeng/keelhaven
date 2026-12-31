@@ -7,6 +7,11 @@ options:
 packages:
   KeelhavenCore:
     path: KeelhavenCore
+  # In-app updates (issue #111). Pinned exactly, like restic: an update to
+  # the updater is a change of its own, reviewed on its own.
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.11.0
 targets:
   Keelhaven:
     type: application
@@ -29,6 +34,15 @@ targets:
             destination: resources
     dependencies:
       - package: KeelhavenCore
+      - package: Sparkle
+    # Generated like Info.plist. Hardened runtime only loads libraries
+    # signed by the app's own team, and an ad-hoc build has none, so dyld
+    # refused Sparkle.framework at launch. Drop this once releases are
+    # Developer ID signed (docs/RELEASING.md).
+    entitlements:
+      path: Keelhaven/Keelhaven.entitlements
+      properties:
+        com.apple.security.cs.disable-library-validation: true
     info:
       path: Keelhaven/Info.plist
       properties:
@@ -42,6 +56,18 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: en
         CFBundleLocalizations: [en, zh-Hans]
+        # Sparkle (Keelhaven/Services/Updater.swift, docs/RELEASING.md).
+        # The feed is written and signed by Scripts/make-appcast.sh; the
+        # private half of this key signs it, and every update with it.
+        SUFeedURL: https://keelhaven.app/appcast.xml
+        SUPublicEDKey: 1vmg9CXsgiyZ4ZQslV7O1WMWtNIBetgGXBsZYjFL5aw=
+        SURequireSignedFeed: true
+        SUVerifyUpdateBeforeExtraction: true
+        SUAllowsPackageUpdates: false
+        # Checks daily without asking first, as the app always has; installs
+        # only when the user says so (see Updater for why).
+        SUEnableAutomaticChecks: true
+        SUAllowsAutomaticUpdates: false
     settings:
       base:
         SWIFT_VERSION: "5.0"
@@ -53,7 +79,7 @@ targets:
         # this from the tag, but source builds report it as-is — a stale value
         # makes them nag themselves to "update" to the version they already
         # have (docs/RELEASING.md).
-        MARKETING_VERSION: 0.9.4
+        MARKETING_VERSION: 0.9.9
         CURRENT_PROJECT_VERSION: 1
         SWIFT_EMIT_LOC_STRINGS: YES
     postBuildScripts:
@@ -69,6 +95,29 @@ targets:
           IDENTITY="${EXPANDED_CODE_SIGN_IDENTITY:--}"
           if [ -z "$IDENTITY" ]; then IDENTITY="-"; fi
           codesign --force --options runtime --timestamp --sign "$IDENTITY" "$BINARY"
+      # Notarization refuses any executable not signed with the app's
+      # Developer ID, the hardened runtime and a secure timestamp, and
+      # Sparkle ships helpers inside its framework that Xcode's embed step
+      # does not re-sign. Innermost first, the framework last, as Sparkle's
+      # docs list them; the app itself is signed after this by Xcode.
+      - name: Sign Sparkle's helpers
+        basedOnDependencyAnalysis: false
+        inputFiles:
+          - $(TARGET_BUILD_DIR)/$(FRAMEWORKS_FOLDER_PATH)/Sparkle.framework
+        script: |
+          FRAMEWORK="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH/Sparkle.framework"
+          [ -d "$FRAMEWORK" ] || exit 0
+          [ "${CODE_SIGNING_ALLOWED:-YES}" = "NO" ] && exit 0
+          IDENTITY="${EXPANDED_CODE_SIGN_IDENTITY:--}"
+          if [ -z "$IDENTITY" ]; then IDENTITY="-"; fi
+          sign() { codesign --force --options runtime --timestamp --sign "$IDENTITY" "$@"; }
+          B="$FRAMEWORK/Versions/B"
+          sign "$B/XPCServices/Installer.xpc"
+          # The downloader's entitlements (network client) are Sparkle's own.
+          sign --preserve-metadata=entitlements "$B/XPCServices/Downloader.xpc"
+          sign "$B/Autoupdate"
+          sign "$B/Updater.app"
+          sign "$FRAMEWORK"
       # Stamp the current git commit into Info.plist for the About window.
       # Runs before code signing, so the signature stays valid.
       - name: Embed git commit
@@ -86,3 +135,32 @@ targets:
           fi
           /usr/libexec/PlistBuddy -c "Delete :GitCommit" "$INFO" 2>/dev/null || true
           /usr/libexec/PlistBuddy -c "Add :GitCommit string $COMMIT" "$INFO"
+  # Tests for the app's own views. Compiles the app's sources into the bundle
+  # and has no host app on purpose: a host would launch Keelhaven itself, which
+  # loads the real plans on this Mac and runs the backups that are due.
+  KeelhavenTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Keelhaven
+        excludes: [Info.plist]
+      - KeelhavenTests
+    dependencies:
+      - package: KeelhavenCore
+      - package: Sparkle
+    settings:
+      base:
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+schemes:
+  Keelhaven:
+    build:
+      targets:
+        Keelhaven: all
+  KeelhavenTests:
+    build:
+      targets:
+        KeelhavenTests: [test]
+    test:
+      targets: [KeelhavenTests]

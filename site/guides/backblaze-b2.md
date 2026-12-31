@@ -68,7 +68,7 @@ read the backup, you included.
 
 ## 5. Pick a schedule
 
-Hourly, daily or weekly. The first backup uploads everything. Every one after
+Every few hours, daily or weekly. The first backup uploads everything. Every one after
 it sends only what changed.
 
 ## Worth knowing

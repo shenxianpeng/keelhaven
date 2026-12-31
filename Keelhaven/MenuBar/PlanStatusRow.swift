@@ -11,7 +11,8 @@ struct PlanStatusRow: View {
     }
 
     /// Docker-style health dot: blue while running, green when the last
-    /// backup succeeded, red when it failed, gray before the first run.
+    /// backup succeeded, red when it or the last check failed, gray before
+    /// the first run.
     private var statusColor: Color {
         switch plan.health(runState: runState) {
         case .running: return .blue
@@ -43,7 +44,12 @@ struct PlanStatusRow: View {
             case .running: return String(localized: "Backup running")
             case .ok: return String(localized: "Backed up")
             case .neverBackedUp: return String(localized: "Not backed up yet")
-            case .needsAttention: return String(localized: "Last backup failed")
+            case .needsAttention:
+                // The dot is also red for a backup that worked in a
+                // repository that failed its check.
+                return plan.lastCheck?.success == false && plan.lastRun?.success != false
+                    ? String(localized: "Backup verification failed")
+                    : String(localized: "Last backup failed")
             }
         }
     }
@@ -107,14 +113,19 @@ struct PlanStatusRow: View {
                 if let lastCheck = plan.lastCheck {
                     verificationLine(lastCheck)
                 }
-                // A lock-blocked cleanup is the one failure that never clears
-                // itself and never shows up anywhere else: backups keep
-                // succeeding, the dot stays green, and the weekly retry hits
-                // the same lock forever. Its own line, with the way out.
-                if let lastPrune = plan.lastPrune,
-                   !lastPrune.success,
+                // A lock-blocked cleanup or check never shows up anywhere
+                // else: backups keep succeeding, the dot stays green, and a
+                // stale lock stops every retry. Its own line, with the way
+                // out — one line, because one unlock clears both.
+                if plan.retention != .off,
+                   let lastPrune = plan.lastPrune,
                    lastPrune.blockedByLock == true {
-                    retentionBlockedLine(lastPrune)
+                    lockBlockedLine(
+                        Text("Cleanup blocked by a repository lock"),
+                        help: lastPrune.errorMessage ?? String(localized: "The last retention pass could not get a lock on the repository")
+                    )
+                } else if let message = plan.checkLockMessage {
+                    lockBlockedLine(Text("Check blocked by a repository lock"), help: message)
                 }
                 statusLine
             }
@@ -392,11 +403,11 @@ struct PlanStatusRow: View {
     }
 
     /// Orange, not red: the backups themselves are fine and the health dot
-    /// stays green — it is only the space reclaim that is stuck.
-    private func retentionBlockedLine(_ prune: PruneRunRecord) -> some View {
+    /// stays green — it is only the cleanup or the check that is stuck.
+    private func lockBlockedLine(_ text: Text, help: String) -> some View {
         HStack(spacing: 4) {
             Image(systemName: "clock.badge.exclamationmark")
-            Text("Cleanup blocked by a repository lock")
+            text
             Button("Unlock…") {
                 confirmAndUnlock()
             }
@@ -405,7 +416,7 @@ struct PlanStatusRow: View {
         }
         .font(.callout)
         .foregroundStyle(.orange)
-        .help(prune.errorMessage ?? String(localized: "The last retention pass could not get a lock on the repository"))
+        .help(help)
     }
 
     @ViewBuilder
@@ -529,7 +540,7 @@ struct PlanStatusRow: View {
                 .font(.callout)
                 .foregroundStyle(.red)
                 .lineLimit(3)
-                .help(message)
+                .help(message + "\n" + nextRunText)
         case .failedLocked(let message):
             // restic's own three lines of PID-and-hostname detail stay in the
             // tooltip; the row says the one thing that matters and offers the
@@ -596,7 +607,7 @@ struct PlanStatusRow: View {
                     Text(lastRun.errorMessage ?? String(localized: "Last backup failed"))
                         .font(.callout)
                         .foregroundStyle(.red)
-                        .help(lastRun.errorMessage ?? String(localized: "Last backup failed"))
+                        .help((lastRun.errorMessage ?? String(localized: "Last backup failed")) + "\n" + nextRunText)
                 }
             } else {
                 Text("Not backed up yet")
