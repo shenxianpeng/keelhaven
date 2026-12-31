@@ -38,6 +38,14 @@ final class ResticCommandTests: XCTestCase {
         XCTAssertEqual(ResticCommand.unlock.arguments, ["unlock"])
     }
 
+    /// Both with `--no-lock`: they are asked when a lock is in the way, and
+    /// without it `cat` waits for a lock of its own, which an exclusive lock
+    /// left in the repository refuses.
+    func testLockReadingArguments() {
+        XCTAssertEqual(ResticCommand.listLocks.arguments, ["list", "locks", "--no-lock"])
+        XCTAssertEqual(ResticCommand.catLock(id: "abc123").arguments, ["cat", "lock", "abc123", "--no-lock"])
+    }
+
     func testCatConfigArguments() {
         XCTAssertEqual(ResticCommand.catConfig.arguments, ["cat", "config", "--json"])
     }

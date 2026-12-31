@@ -88,6 +88,11 @@ public actor ResticRunner {
         }
     }
 
+    /// The locks now in the repository.
+    func locks(destination: Destination, credentials: RepoCredentials) async throws -> [ResticLock] {
+        []
+    }
+
     /// One retention pass over the snapshots plan `planID` made, sparing
     /// `mustKeep` whatever the policy says about it.
     public func applyRetention(

@@ -290,6 +290,31 @@ final class ResticMessageParsingTests: XCTestCase {
         XCTAssertEqual(config.id.count, 64)
     }
 
+    func testDecodeLock() throws {
+        // Captured from `restic cat lock <id> --no-lock` while a backup ran.
+        let lock = try ResticJSON.decoder.decode(ResticLock.self, from: fixtureData("cat-lock.json"))
+        let taken = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-31T19:59:42Z"))
+        XCTAssertEqual(lock.time.timeIntervalSince(taken), 0, accuracy: 1)
+    }
+
+    /// restic's own rule, the one that holds on every machine: thirty
+    /// minutes without a renewal, and not a second less.
+    func testALockIsAbandonedOnceItWentThirtyMinutesWithoutRenewal() throws {
+        let lock = try ResticJSON.decoder.decode(ResticLock.self, from: fixtureData("cat-lock.json"))
+        XCTAssertFalse(lock.isAbandoned(at: lock.time.addingTimeInterval(10)))
+        XCTAssertFalse(lock.isAbandoned(at: lock.time.addingTimeInterval(30 * 60)))
+        XCTAssertTrue(lock.isAbandoned(at: lock.time.addingTimeInterval(30 * 60 + 1)))
+    }
+
+    func testLockIdsFromListing() throws {
+        // Captured from `restic list locks --no-lock` while two backups ran.
+        XCTAssertEqual(ResticLock.ids(inListing: try fixtureData("list-locks.txt")), [
+            "c4b72d20f71d09267ffd41eccb18a91b71b48666cc71cfdc75f9e8cc59398acf",
+            "b2c4ef367262f98290c0de65dc0677891bcec4658a8b77cb24f0090ce005c83e",
+        ])
+        XCTAssertEqual(ResticLock.ids(inListing: Data()), [])
+    }
+
     func testDecodeStats() throws {
         let stats = try ResticJSON.decoder.decode(ResticStats.self, from: fixtureData("stats.json"))
         XCTAssertEqual(stats.snapshotsCount, 2)

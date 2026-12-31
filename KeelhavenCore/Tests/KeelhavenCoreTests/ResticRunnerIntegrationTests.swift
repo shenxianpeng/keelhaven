@@ -351,28 +351,83 @@ final class ResticRunnerIntegrationTests: XCTestCase {
         }
     }
 
-    /// What the test above leads to: nobody should have to find that button.
-    /// A check and a retention pass clear a lock like that themselves and
+    /// What the test above leads to: nobody should have to find that button
+    /// for a lock that restic gives up on everywhere, one not renewed for
+    /// thirty minutes. A check and a retention pass clear that themselves and
     /// carry on, since they are what it blocks.
-    func testCheckAndRetentionClearALockAKilledBackupLeft() async throws {
+    ///
+    /// The repository is a real one, kept among the fixtures with the lock of
+    /// a backup that was killed on 2026-12-31, on another machine. Nothing
+    /// but its age can make it stale here.
+    func testCheckAndRetentionClearALockNobodyRenews() async throws {
+        guard let binary = IntegrationTestSupport.locateRestic() else {
+            throw XCTSkip("restic is not installed; run: brew install restic")
+        }
+        let credentials = RepoCredentials(repositoryPassword: "fixture-password")
+        let runner = ResticRunner(binaryURL: binary)
+
+        let checked = try copyOfTheRepositoryWithAnAbandonedLock(named: "checked")
+        let locks = try await runner.locks(destination: .local(path: checked.path), credentials: credentials)
+        XCTAssertEqual(locks.count, 1)
+        XCTAssertEqual(locks.first?.isAbandoned(at: Date()), true)
+        try await runner.check(damagedPacks: [], destination: .local(path: checked.path), credentials: credentials)
+        XCTAssertEqual(lockCount(in: checked), 0, "the check left the abandoned lock behind")
+
+        let cleaned = try copyOfTheRepositoryWithAnAbandonedLock(named: "cleaned")
+        try await runner.applyRetention(
+            planID: planID, retention: .year, performance: .off, mustKeep: nil,
+            destination: .local(path: cleaned.path), credentials: credentials
+        )
+        XCTAssertEqual(lockCount(in: cleaned), 0, "the retention pass left the abandoned lock behind")
+    }
+
+    private func copyOfTheRepositoryWithAnAbandonedLock(named name: String) throws -> URL {
+        let fixture = try XCTUnwrap(
+            Bundle.module.url(forResource: "Fixtures/repository-with-an-abandoned-lock", withExtension: nil)
+        )
+        let copy = workDirectory.appendingPathComponent(name, isDirectory: true)
+        try FileManager.default.copyItem(at: fixture, to: copy)
+        XCTAssertEqual(lockCount(in: copy), 1)
+        return copy
+    }
+
+    /// A lock taken a moment ago is another matter, even with nobody behind
+    /// it. restic's `unlock` would remove this one: the process is gone, and
+    /// it ran on a host of this name. A backup under way on another Mac of
+    /// the same name looks exactly like that from here, so the check and the
+    /// retention pass leave it, and say that a lock stopped them.
+    func testCheckAndRetentionLeaveALockTakenAMomentAgo() async throws {
         guard let binary = IntegrationTestSupport.locateRestic() else {
             throw XCTSkip("restic is not installed; run: brew install restic")
         }
 
         let (runner, destination, credentials, repoURL, _) = try await repositoryWithOneSnapshot(binary: binary)
-
         try await leaveLockOfAKilledBackup(binary: binary, repoURL: repoURL, password: credentials.repositoryPassword)
-        XCTAssertEqual(lockCount(in: repoURL), 1)
-        try await runner.check(damagedPacks: [], destination: destination, credentials: credentials)
-        XCTAssertEqual(lockCount(in: repoURL), 0, "the check left the stale lock behind")
 
-        try await leaveLockOfAKilledBackup(binary: binary, repoURL: repoURL, password: credentials.repositoryPassword)
-        XCTAssertEqual(lockCount(in: repoURL), 1)
-        try await runner.applyRetention(
-            planID: planID, retention: .year, performance: .off, mustKeep: nil,
-            destination: destination, credentials: credentials
-        )
-        XCTAssertEqual(lockCount(in: repoURL), 0, "the retention pass left the stale lock behind")
+        let locks = try await runner.locks(destination: destination, credentials: credentials)
+        XCTAssertEqual(locks.count, 1)
+        let lock = try XCTUnwrap(locks.first)
+        XCTAssertEqual(lock.time.timeIntervalSinceNow, 0, accuracy: 60)
+        XCTAssertFalse(lock.isAbandoned(at: Date()))
+
+        do {
+            try await runner.check(damagedPacks: [], destination: destination, credentials: credentials)
+            XCTFail("Expected the lock to stop the check")
+        } catch let error as ResticError {
+            XCTAssertTrue(error.isRepositoryLocked, "\(error)")
+        }
+        XCTAssertEqual(lockCount(in: repoURL), 1, "the check removed a lock that may be in use")
+
+        do {
+            try await runner.applyRetention(
+                planID: planID, retention: .year, performance: .off, mustKeep: nil,
+                destination: destination, credentials: credentials
+            )
+            XCTFail("Expected the lock to stop the retention pass")
+        } catch let error as ResticError {
+            XCTAssertTrue(error.isRepositoryLocked, "\(error)")
+        }
+        XCTAssertEqual(lockCount(in: repoURL), 1, "the retention pass removed a lock that may be in use")
     }
 
     /// Quitting, with a real restic in the middle of a backup: sent SIGINT,
