@@ -50,8 +50,12 @@ public final class ResticProcesses: @unchecked Sendable {
     /// when there was one to stop.
     @discardableResult
     public func interruptAll() -> Bool {
-        // Not yet: quitting still leaves restic running.
-        false
+        let processes = lock.withLock { () -> [Process] in
+            isStopping = true
+            return Array(running.values)
+        }
+        processes.forEach(interrupt)
+        return !processes.isEmpty
     }
 
     /// Returns once no restic is running, or after `limit`. restic finishes

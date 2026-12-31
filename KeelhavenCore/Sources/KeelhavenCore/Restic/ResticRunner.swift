@@ -79,8 +79,13 @@ public actor ResticRunner {
         credentials: RepoCredentials,
         _ work: () async throws -> Void
     ) async throws {
-        // Not yet: a lock still stops it.
-        try await work()
+        do {
+            try await work()
+        } catch let locked as ResticError where locked.isRepositoryLocked {
+            // Whatever goes wrong with unlocking, the lock is what stopped this.
+            guard (try? await runIgnoringOutput(.unlock, destination: destination, credentials: credentials)) != nil else { throw locked }
+            try await work()
+        }
     }
 
     /// One retention pass over the snapshots plan `planID` made, sparing
