@@ -81,6 +81,13 @@ trigger_build() {
     return 1
 }
 
+# Everything above only defines things. Scripts/tests/install-latest-test.sh
+# sources this file to ask find_artifact which build it trusts, and must stop
+# here, before anything is downloaded or installed.
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
+    return 0
+fi
+
 RUN=""
 if [[ "$MODE" != "force" ]]; then
     # `read` returns 1 at EOF, which under `set -e` would kill the script on
