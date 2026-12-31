@@ -1,11 +1,16 @@
 import Foundation
 import KeelhavenCore
 
-/// Finds the restic binary. The copy bundled inside the app
-/// (Contents/MacOS/restic, vendored by Scripts/fetch-restic.sh) is used
-/// unless the user explicitly overrides the path; Homebrew installs are a
-/// final fallback for development builds made without the vendored binary.
+/// Finds the restic binary: the copy bundled inside the app
+/// (Contents/MacOS/restic, vendored by Scripts/fetch-restic.sh). Homebrew
+/// installs are a final fallback for development builds made without the
+/// vendored binary.
 enum ResticLocator {
+    /// A debug build runs the restic this key names instead, for trying
+    /// another version. A release build never reads it: any program running
+    /// as the user can write the app's defaults, and the binary named there
+    /// would be handed the repository password and run with Keelhaven's Full
+    /// Disk Access.
     static let overrideDefaultsKey = "resticBinaryPath"
     static let minimumVersionText = "0.19"
     private static let minimumVersion = (major: 0, minor: 19)
@@ -15,11 +20,13 @@ enum ResticLocator {
         "/usr/local/bin/restic",
     ]
 
-    static func locate() -> URL? {
-        if let override = UserDefaults.standard.string(forKey: overrideDefaultsKey),
+    static func locate(defaults: UserDefaults = .standard) -> URL? {
+        #if DEBUG
+        if let override = defaults.string(forKey: overrideDefaultsKey),
            FileManager.default.isExecutableFile(atPath: override) {
             return URL(fileURLWithPath: override)
         }
+        #endif
         if let bundled = Bundle.main.url(forAuxiliaryExecutable: "restic"),
            FileManager.default.isExecutableFile(atPath: bundled.path) {
             return bundled

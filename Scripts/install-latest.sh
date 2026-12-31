@@ -43,18 +43,62 @@ esac
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
-# Newest unexpired artifact built from main for this architecture. The
-# artifacts endpoint carries the producing run and its commit, so one call
-# answers both "is there a build?" and "is it current?".
+# True when run $1 is one this repository started itself: build-app.yml,
+# dispatched by hand on main. That workflow has no other trigger, and
+# dispatching it takes write access, so a pull request cannot produce such a
+# run, whatever it does to the workflow files it brings along.
+#
+# Returns 1 for any other run, and 2 when GitHub gave no answer.
+run_is_ours() {
+    local run="$1" verdict
+    verdict=$(gh api "repos/$REPO/actions/runs/$run" --jq "
+        .path == \".github/workflows/$WORKFLOW\"
+        and .event == \"workflow_dispatch\"
+        and .head_branch == \"main\"
+        and .head_repository.id != null
+        and .head_repository.id == .repository.id
+    " 2>/dev/null) || return 2
+    [[ "$verdict" == "true" ]]
+}
+
+# Newest unexpired artifact for this architecture that this repository built
+# from main. The artifacts endpoint carries the producing run and its commit,
+# so one call answers both "is there a build?" and "is it current?".
+#
+# The branch name alone proves nothing: a pull request from a fork whose
+# branch is also called "main" runs with head_branch "main", and can upload an
+# artifact under any name it likes. So the artifact must come from this
+# repository and not a fork, and its run must be one run_is_ours accepts.
+# What gets installed runs with the user's Full Disk Access.
+#
+# A run GitHub gives no answer about ends the search with an error. Passing
+# over it would offer the build before it, and an older Keelhaven would be
+# installed without a word.
 find_artifact() {
-    gh api "repos/$REPO/actions/artifacts?per_page=100" --jq "
+    local candidates run sha verdict
+    candidates=$(gh api "repos/$REPO/actions/artifacts?per_page=100" --jq "
         [ .artifacts[]
           | select(.expired == false)
           | select(.name | endswith(\"-$VARIANT\"))
           | select(.workflow_run.head_branch == \"main\")
-        ] | sort_by(.created_at) | reverse | .[0]
-          | if . == null then empty else \"\(.workflow_run.id) \(.workflow_run.head_sha)\" end
-    " 2>/dev/null || true
+          | select(.workflow_run.head_repository_id != null)
+          | select(.workflow_run.head_repository_id == .workflow_run.repository_id)
+        ] | sort_by(.created_at) | reverse | .[]
+          | \"\(.workflow_run.id) \(.workflow_run.head_sha)\"
+    " 2>/dev/null) || return 0
+    while read -r run sha; do
+        [[ -n "$run" ]] || continue
+        verdict=0
+        run_is_ours "$run" || verdict=$?
+        if [[ "$verdict" == 0 ]]; then
+            echo "$run $sha"
+            return 0
+        elif [[ "$verdict" != 1 ]]; then
+            echo "Could not ask GitHub about run $run, so this cannot tell which build to install. Try again." >&2
+            return 1
+        fi
+    done <<<"$candidates"
+    return 0
 }
 
 # Sets RUN rather than echoing it: `gh run watch` streams live progress, and
@@ -81,12 +125,21 @@ trigger_build() {
     return 1
 }
 
+# Everything above only defines things. Scripts/tests/install-latest-test.sh
+# sources this file to ask find_artifact which build it trusts, and must stop
+# here, before anything is downloaded or installed.
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
+    return 0
+fi
+
 RUN=""
 if [[ "$MODE" != "force" ]]; then
     # `read` returns 1 at EOF, which under `set -e` would kill the script on
     # the perfectly normal "no artifact built yet" path.
     FOUND_RUN=""; FOUND_SHA=""
-    read -r FOUND_RUN FOUND_SHA <<<"$(find_artifact)" || true
+    # Its own line, so that a failed search stops the script here.
+    FOUND=$(find_artifact)
+    read -r FOUND_RUN FOUND_SHA <<<"$FOUND" || true
     if [[ -n "${FOUND_RUN:-}" ]]; then
         if [[ "$MODE" = "reuse" ]]; then
             RUN="$FOUND_RUN"

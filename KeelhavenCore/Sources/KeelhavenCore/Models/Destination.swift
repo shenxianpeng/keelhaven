@@ -47,6 +47,27 @@ public enum Destination: Codable, Hashable, Sendable {
     }
 }
 
+extension Destination {
+    /// The folders among `sources` that this repository is stored in: the
+    /// repository's own folder, or any folder above it.
+    ///
+    /// A plan must not back one of these up. Every run would store the
+    /// repository inside itself, and it would grow by about its own size each
+    /// time. Only a local repository can be inside a folder on this Mac.
+    public func sourcesContainingRepository(_ sources: [String]) -> [String] {
+        guard case .local(let path) = self, !path.isEmpty else { return [] }
+        let repository = Self.pathComponents(of: path)
+        return sources.filter { source in
+            !source.isEmpty && repository.starts(with: Self.pathComponents(of: source))
+        }
+    }
+
+    /// Whole folder names, so `/Users/me/Doc` is not above `/Users/me/Documents`.
+    private static func pathComponents(of path: String) -> [String] {
+        URL(fileURLWithPath: (path as NSString).standardizingPath).pathComponents
+    }
+}
+
 /// S3-compatible object storage. The secret access key is never stored here —
 /// it lives in the Keychain and is injected via AWS_SECRET_ACCESS_KEY at run time.
 public struct S3Config: Codable, Hashable, Sendable {

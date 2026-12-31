@@ -300,7 +300,9 @@ final class AppState {
     ) {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty, !sourcePaths.isEmpty,
-              let index = plans.firstIndex(where: { $0.id == id }) else { return }
+              let index = plans.firstIndex(where: { $0.id == id }),
+              // Edit Plan disables Save for this and says why.
+              plans[index].destination.sourcesContainingRepository(sourcePaths).isEmpty else { return }
         plans[index].name = trimmed
         plans[index].sourcePaths = sourcePaths
         plans[index].excludePatterns = excludePatterns
