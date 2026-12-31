@@ -273,12 +273,8 @@ final class WizardModel {
 
     /// Backing up a folder into itself would recursively back up the repository.
     var localDestinationInsideSource: Bool {
-        guard destinationType == .local, !localPath.isEmpty else { return false }
-        let destination = localPath.hasSuffix("/") ? localPath : localPath + "/"
-        return sourcePaths.contains { source in
-            let prefix = source.hasSuffix("/") ? source : source + "/"
-            return destination.hasPrefix(prefix)
-        }
+        guard destinationType == .local else { return false }
+        return !Destination.local(path: localPath).sourcesContainingRepository(sourcePaths).isEmpty
     }
 
     var canAdvance: Bool {
