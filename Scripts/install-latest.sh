@@ -48,8 +48,8 @@ trap 'rm -rf "$TMP"' EXIT
 # dispatching it takes write access, so a pull request cannot produce such a
 # run, whatever it does to the workflow files it brings along.
 run_is_ours() {
-    local verdict
-    verdict=$(gh api "repos/$REPO/actions/runs/$1" --jq "
+    local run="$1" verdict
+    verdict=$(gh api "repos/$REPO/actions/runs/$run" --jq "
         .path == \".github/workflows/$WORKFLOW\"
         and .event == \"workflow_dispatch\"
         and .head_branch == \"main\"
