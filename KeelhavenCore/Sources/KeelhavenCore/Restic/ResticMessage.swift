@@ -180,6 +180,29 @@ public struct ResticRepoConfig: Decodable, Sendable {
     }
 }
 
+/// A lock in the repository, as `restic cat lock` prints it. restic also
+/// names the host, the user and the process there. Only the time is read:
+/// two Macs can have the same hostname, and then a process id says nothing.
+public struct ResticLock: Decodable, Sendable {
+    /// When the lock was taken or last renewed.
+    public let time: Date
+
+    /// How long restic lets a lock go without being renewed before it calls
+    /// it stale, on any machine. While it runs, restic renews its lock every
+    /// five minutes.
+    public static let abandonedAfter: TimeInterval = 30 * 60
+
+    /// True once nobody has renewed the lock for that long.
+    public func isAbandoned(at now: Date) -> Bool {
+        now.timeIntervalSince(time) > Self.abandonedAfter
+    }
+
+    /// The ids in the output of `restic list locks`.
+    public static func ids(inListing listing: Data) -> [String] {
+        String(decoding: listing, as: UTF8.self).split(whereSeparator: \.isNewline).map(String.init)
+    }
+}
+
 /// `restic stats --json` output.
 public struct ResticStats: Decodable, Sendable {
     public let totalSize: Int64

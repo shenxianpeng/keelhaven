@@ -5,29 +5,9 @@ import XCTest
 /// fake executables instead of restic, so they run everywhere deterministically
 /// (the happy paths against the real binary live in
 /// `ResticRunnerIntegrationTests`).
-final class ResticRunnerProcessTests: XCTestCase {
-    private var workDirectory: URL!
-
+final class ResticRunnerProcessTests: FakeResticTestCase {
     private let destination = Destination.local(path: "/tmp/unused-repo")
     private let credentials = RepoCredentials(repositoryPassword: "pw", s3SecretAccessKey: nil)
-
-    override func setUpWithError() throws {
-        workDirectory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("KeelhavenFakeBinary-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: workDirectory, withIntermediateDirectories: true)
-    }
-
-    override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: workDirectory)
-    }
-
-    /// Writes an executable shell script standing in for restic.
-    private func fakeBinary(script: String) throws -> URL {
-        let url = workDirectory.appendingPathComponent("fake-restic")
-        try ("#!/bin/sh\n" + script + "\n").write(to: url, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
-        return url
-    }
 
     // MARK: - One-shot commands
 
@@ -83,6 +63,151 @@ final class ResticRunnerProcessTests: XCTestCase {
         } catch {
             XCTFail("Unexpected error: \(error)")
         }
+    }
+
+    // MARK: - A lock in the repository
+
+    private var commandLog: URL { workDirectory.appendingPathComponent("commands") }
+    private var lockCleared: URL { workDirectory.appendingPathComponent("lock-cleared") }
+    private var lockListing: URL { workDirectory.appendingPathComponent("locks") }
+
+    private var commandsRun: [String] {
+        ((try? String(contentsOf: commandLog, encoding: .utf8)) ?? "")
+            .split(separator: "\n").map(String.init)
+    }
+
+    /// Stands in for restic at a repository with a lock in it: `check` and
+    /// `forget` exit with code 11 until `unlock` has cleared the lock. `list`
+    /// and `cat` answer with what `leaveLocks` put there. What `unlock` does
+    /// is up to the test.
+    private func binaryAtALockedRepository(unlock: String) throws -> URL {
+        try fakeBinary(script: """
+        echo "$1" >> "\(commandLog.path)"
+        case "$1" in
+        list)
+            exec /bin/cat "\(lockListing.path)"
+            ;;
+        cat)
+            exec /bin/cat "\(workDirectory.path)/$3.json"
+            ;;
+        unlock)
+            \(unlock)
+            ;;
+        *)
+            [ -f "\(lockCleared.path)" ] && exit 0
+            echo '{"message_type":"exit_error","code":11,"message":"Fatal: unable to create lock in backend: repository is already locked"}' >&2
+            exit 11
+            ;;
+        esac
+        """)
+    }
+
+    /// Puts one lock in the stand-in repository for each age, last renewed
+    /// that many seconds ago.
+    private func leaveLocks(renewedSecondsAgo ages: [TimeInterval]) throws {
+        let ids = ages.indices.map { "lock\($0)" }
+        try (ids.joined(separator: "\n") + "\n").write(to: lockListing, atomically: true, encoding: .utf8)
+        for (id, age) in zip(ids, ages) {
+            let time = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-age))
+            try #"{"time":"\#(time)","exclusive":false,"hostname":"this-mac","username":"me","pid":4242}"#
+                .write(to: workDirectory.appendingPathComponent("\(id).json"), atomically: true, encoding: .utf8)
+        }
+    }
+
+    /// What restic's `unlock` does with a lock it calls stale: removes it.
+    private var unlockClearsTheLock: String { ": > \"\(lockCleared.path)\"" }
+    /// A lock `unlock` does not call stale: it stays.
+    private let unlockLeavesTheLock = ":"
+
+    private let anHour: TimeInterval = 3600
+    private let aMinute: TimeInterval = 60
+
+    private func assertCheckIsStoppedByTheLock(
+        _ runner: ResticRunner, file: StaticString = #filePath, line: UInt = #line
+    ) async {
+        do {
+            try await runner.check(damagedPacks: [], destination: destination, credentials: credentials)
+            XCTFail("Expected repositoryLocked", file: file, line: line)
+        } catch let error as ResticError {
+            XCTAssertTrue(error.isRepositoryLocked, "\(error)", file: file, line: line)
+        } catch {
+            XCTFail("Unexpected error: \(error)", file: file, line: line)
+        }
+    }
+
+    func testCheckClearsALockNobodyRenewsAndTriesAgain() async throws {
+        try leaveLocks(renewedSecondsAgo: [anHour])
+        let runner = ResticRunner(binaryURL: try binaryAtALockedRepository(unlock: unlockClearsTheLock))
+        try await runner.check(damagedPacks: [], destination: destination, credentials: credentials)
+        XCTAssertEqual(commandsRun, ["check", "list", "cat", "unlock", "check"])
+    }
+
+    func testRetentionClearsALockNobodyRenewsAndTriesAgain() async throws {
+        try leaveLocks(renewedSecondsAgo: [anHour])
+        let runner = ResticRunner(binaryURL: try binaryAtALockedRepository(unlock: unlockClearsTheLock))
+        try await runner.applyRetention(
+            planID: UUID(), retention: .year, performance: .off, mustKeep: nil,
+            destination: destination, credentials: credentials
+        )
+        XCTAssertEqual(commandsRun, ["forget", "list", "cat", "unlock", "forget"])
+    }
+
+    /// The lock of a backup under way on a Mac with this Mac's hostname.
+    /// restic's `unlock` would remove it: the hostname is ours and no process
+    /// here has that id. So `unlock` must not be run at all.
+    func testCheckLeavesALockThatIsStillBeingRenewed() async throws {
+        try leaveLocks(renewedSecondsAgo: [aMinute])
+        let runner = ResticRunner(binaryURL: try binaryAtALockedRepository(unlock: unlockClearsTheLock))
+        await assertCheckIsStoppedByTheLock(runner)
+        XCTAssertEqual(commandsRun, ["check", "list", "cat"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: lockCleared.path))
+    }
+
+    /// `unlock` takes every lock it calls stale, so one that is still being
+    /// renewed keeps the abandoned ones beside it in place too.
+    func testOneLockStillBeingRenewedKeepsTheAbandonedOnesToo() async throws {
+        try leaveLocks(renewedSecondsAgo: [anHour, aMinute])
+        let runner = ResticRunner(binaryURL: try binaryAtALockedRepository(unlock: unlockClearsTheLock))
+        await assertCheckIsStoppedByTheLock(runner)
+        XCTAssertEqual(commandsRun, ["check", "list", "cat", "cat"])
+    }
+
+    func testCheckLeavesTheLocksWhenTheyCannotBeListed() async throws {
+        let runner = ResticRunner(binaryURL: try binaryAtALockedRepository(unlock: unlockClearsTheLock))
+        await assertCheckIsStoppedByTheLock(runner)
+        XCTAssertEqual(commandsRun, ["check", "list"])
+    }
+
+    func testCheckLeavesTheLocksWhenOneCannotBeRead() async throws {
+        try leaveLocks(renewedSecondsAgo: [anHour])
+        try FileManager.default.removeItem(at: workDirectory.appendingPathComponent("lock0.json"))
+        let runner = ResticRunner(binaryURL: try binaryAtALockedRepository(unlock: unlockClearsTheLock))
+        await assertCheckIsStoppedByTheLock(runner)
+        XCTAssertEqual(commandsRun, ["check", "list", "cat"])
+    }
+
+    /// The lock was given back in the meantime. Nothing to clear, and the
+    /// next run finds the repository free.
+    func testCheckDoesNotUnlockARepositoryWithNoLocksLeft() async throws {
+        try leaveLocks(renewedSecondsAgo: [])
+        let runner = ResticRunner(binaryURL: try binaryAtALockedRepository(unlock: unlockClearsTheLock))
+        await assertCheckIsStoppedByTheLock(runner)
+        XCTAssertEqual(commandsRun, ["check", "list"])
+    }
+
+    func testCheckIsStillStoppedByALockThatUnlockLeft() async throws {
+        try leaveLocks(renewedSecondsAgo: [anHour])
+        let runner = ResticRunner(binaryURL: try binaryAtALockedRepository(unlock: unlockLeavesTheLock))
+        await assertCheckIsStoppedByTheLock(runner)
+        // Once more and no further.
+        XCTAssertEqual(commandsRun, ["check", "list", "cat", "unlock", "check"])
+    }
+
+    func testCheckReportsTheLockWhenUnlockingFails() async throws {
+        try leaveLocks(renewedSecondsAgo: [anHour])
+        let runner = ResticRunner(binaryURL: try binaryAtALockedRepository(unlock: "echo 'Fatal: no access' >&2; exit 1"))
+        await assertCheckIsStoppedByTheLock(runner)
+        XCTAssertEqual(commandsRun, ["check", "list", "cat", "unlock"])
     }
 
     // MARK: - Streaming backup

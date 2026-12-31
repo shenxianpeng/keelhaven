@@ -8,9 +8,12 @@ import os
 /// their JSON-lines progress through `backupStream(...)`.
 public actor ResticRunner {
     public let binaryURL: URL
+    /// Where every process this runner starts is listed while it runs.
+    private let processes: ResticProcesses
 
-    public init(binaryURL: URL) {
+    public init(binaryURL: URL, processes: ResticProcesses = .shared) {
         self.binaryURL = binaryURL
+        self.processes = processes
     }
 
     // MARK: - One-shot commands
@@ -54,9 +57,64 @@ public actor ResticRunner {
         let parts = damagedPacks.isEmpty
             ? [destination.checkSample]
             : damagedPacks.sorted().map(CheckData.packs(firstByte:))
-        for part in parts {
-            try await runIgnoringOutput(.check(data: part), destination: destination, credentials: credentials)
+        try await pastStaleLocks(destination: destination, credentials: credentials) {
+            for part in parts {
+                try await runIgnoringOutput(.check(data: part), destination: destination, credentials: credentials)
+            }
         }
+    }
+
+    /// Runs `work`, and once more if a repository lock stopped it and every
+    /// lock there has been abandoned.
+    ///
+    /// A check and a retention pass need the repository to themselves, so
+    /// one lock left behind stops them every time, while backups go on
+    /// working around it. A restic that was killed leaves one: Keelhaven
+    /// crashed or was force quit, or the power went. In between the two
+    /// attempts `restic unlock` removes it.
+    ///
+    /// Not any lock, though. `unlock` removes the locks restic calls stale,
+    /// and it has two rules for that. One holds on every machine: nobody
+    /// renewed the lock for thirty minutes. The other is a guess: the lock
+    /// names this machine's hostname and no process here has its id. Two
+    /// Macs can share a hostname, and then that describes a backup under way
+    /// on the other one, whose lock `unlock` would remove just before a
+    /// prune. Checked with restic 0.19.1. So `unlock` runs only when the
+    /// first rule covers every lock in the repository, and a lock younger
+    /// than that waits for its thirty minutes, also when it is our own.
+    ///
+    /// A lock that turns up between reading the locks and `unlock` is not
+    /// protected by this: restic offers no way to remove one lock by its id.
+    private func pastStaleLocks(
+        destination: Destination,
+        credentials: RepoCredentials,
+        _ work: () async throws -> Void
+    ) async throws {
+        do {
+            try await work()
+        } catch let locked as ResticError where locked.isRepositoryLocked {
+            // Whatever goes wrong from here on, the lock is what stopped this.
+            guard let found = try? await locks(destination: destination, credentials: credentials),
+                  !found.isEmpty,
+                  found.allSatisfy({ $0.isAbandoned(at: Date()) }),
+                  (try? await runIgnoringOutput(.unlock, destination: destination, credentials: credentials)) != nil
+            else { throw locked }
+            try await work()
+        }
+    }
+
+    /// The locks now in the repository.
+    func locks(destination: Destination, credentials: RepoCredentials) async throws -> [ResticLock] {
+        let listing = try await execute(.listLocks, destination: destination, credentials: credentials)
+        guard listing.exitCode == 0 else {
+            throw ResticError.classify(exitCode: listing.exitCode, stderr: listing.stderrText)
+        }
+        var locks: [ResticLock] = []
+        for id in ResticLock.ids(inListing: listing.stdout) {
+            let lock = try await run(.catLock(id: id), destination: destination, credentials: credentials, decoding: ResticLock.self)
+            locks.append(lock)
+        }
+        return locks
     }
 
     /// One retention pass over the snapshots plan `planID` made, sparing
@@ -69,27 +127,29 @@ public actor ResticRunner {
         destination: Destination,
         credentials: RepoCredentials
     ) async throws {
-        guard let mustKeep else {
+        try await pastStaleLocks(destination: destination, credentials: credentials) {
+            guard let mustKeep else {
+                try await runIgnoringOutput(
+                    .forget(planID: planID, retention: retention, performance: performance),
+                    destination: destination,
+                    credentials: credentials
+                )
+                return
+            }
+            let groups = try await run(
+                .forgetPreview(planID: planID, retention: retention),
+                destination: destination,
+                credentials: credentials,
+                decoding: [ResticForgetGroup].self
+            )
+            let ids = groups.flatMap { $0.remove ?? [] }.map(\.id).filter { $0 != mustKeep }
+            guard !ids.isEmpty else { return }
             try await runIgnoringOutput(
-                .forget(planID: planID, retention: retention, performance: performance),
+                .forgetSnapshots(ids: ids, performance: performance),
                 destination: destination,
                 credentials: credentials
             )
-            return
         }
-        let groups = try await run(
-            .forgetPreview(planID: planID, retention: retention),
-            destination: destination,
-            credentials: credentials,
-            decoding: [ResticForgetGroup].self
-        )
-        let ids = groups.flatMap { $0.remove ?? [] }.map(\.id).filter { $0 != mustKeep }
-        guard !ids.isEmpty else { return }
-        try await runIgnoringOutput(
-            .forgetSnapshots(ids: ids, performance: performance),
-            destination: destination,
-            credentials: credentials
-        )
     }
 
     // MARK: - Streaming commands
@@ -187,6 +247,7 @@ public actor ResticRunner {
         decodeLine: @escaping @Sendable (String) -> Event?
     ) -> AsyncThrowingStream<Event, Error> {
         let binaryURL = self.binaryURL
+        let processes = self.processes
         return AsyncThrowingStream { continuation in
             let process = Process()
             process.executableURL = binaryURL
@@ -201,14 +262,15 @@ public actor ResticRunner {
 
             // Install the termination bridge before launching so an early exit
             // can never be missed.
-            let exitCodes = Self.exitCodeStream(for: process, exit: exit)
+            let exitCodes = Self.exitCodeStream(for: process, in: processes, exit: exit)
 
             let worker = Task {
                 do {
-                    try process.run()
+                    try processes.run(process)
                 } catch {
                     exit?.signal()
-                    continuation.finish(throwing: ResticError.binaryNotFound)
+                    // Not started because Keelhaven is quitting, or not there.
+                    continuation.finish(throwing: error is CancellationError ? error : ResticError.binaryNotFound as Error)
                     return
                 }
 
@@ -273,10 +335,12 @@ public actor ResticRunner {
         process.standardOutput = stdoutPipe
         process.standardError = stderrPipe
 
-        let exitCodes = Self.exitCodeStream(for: process)
+        let exitCodes = Self.exitCodeStream(for: process, in: processes)
 
         do {
-            try process.run()
+            try processes.run(process)
+        } catch let quitting as CancellationError {
+            throw quitting
         } catch {
             throw ResticError.binaryNotFound
         }
@@ -299,9 +363,14 @@ public actor ResticRunner {
     /// Bridges `Process`'s termination handler into an `AsyncStream` so the
     /// exit status can be awaited alongside output collection. Must be
     /// installed before `run()` so an early exit is never missed.
-    private static func exitCodeStream(for process: Process, exit: ProcessExit? = nil) -> AsyncStream<Int32> {
+    private static func exitCodeStream(
+        for process: Process,
+        in processes: ResticProcesses,
+        exit: ProcessExit? = nil
+    ) -> AsyncStream<Int32> {
         AsyncStream { continuation in
             process.terminationHandler = { finished in
+                processes.ended(finished)
                 exit?.signal()
                 continuation.yield(finished.terminationStatus)
                 continuation.finish()

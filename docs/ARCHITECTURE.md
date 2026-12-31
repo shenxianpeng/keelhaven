@@ -59,6 +59,29 @@ slot rather than starting the same run again on the next tick — a
 destination that stops answering (issue #78) used to leave force-quit as
 the only exit, and the catch-up at launch then re-entered the same run.
 
+Quitting stops restic the same way. `ResticRunner` lists every process it
+starts in `ResticProcesses`; `AppDelegate.applicationShouldTerminate` has
+`AppState.prepareToQuit` send them all SIGINT and waits, ten seconds at most,
+until they are gone. A restic left running would die at its next line of
+output, written to a pipe nobody reads, and leave its lock in the repository.
+A run ended this way is not recorded as a failure, so the backup is due again
+at the next launch.
+
+A crash, a force quit or a power cut still leaves a lock. `check` and
+`forget --prune` need an exclusive one, so when a lock stops either of them,
+`ResticRunner` reads the locks in the repository, and if nobody renewed any of
+them for thirty minutes it runs `restic unlock` and tries once more. A younger
+lock stays, and the check or clean-up is tried again after the next backup.
+
+The thirty minutes are restic's own rule for a stale lock, and the one that
+holds on every machine: a running restic renews its lock every five. `unlock`
+has a second rule, which Keelhaven does not rely on: the lock names this
+machine's hostname and no process here has its id. Two Macs can share a
+hostname (`MacBook-Pro.local` on two networks), and then that also describes a
+backup under way on the other Mac. With restic 0.19.1, `unlock` removed such a
+lock and `forget --prune` went ahead beside the running backup. The Unlock
+menu item still runs a plain `restic unlock`, on request.
+
 ## Key decisions and their upgrade paths
 
 | Decision (v1) | Why | Upgrade path |

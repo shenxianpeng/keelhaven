@@ -97,14 +97,22 @@ public enum ResticCommand: Equatable, Sendable {
     /// no contents to compare. The flag also reports changed permissions
     /// and dates, as `U`.
     case diff(from: String, to: String)
+    /// The ids of the locks in the repository, one to a line. `--no-lock`,
+    /// since asking must not add a lock of its own.
+    case listLocks
+    /// One lock: who took it and when it was last renewed (`ResticLock`).
+    /// `--no-lock`, or the lock being asked about could refuse the question.
+    case catLock(id: String)
     /// Clears stale locks so retention passes can run again.
     ///
-    /// Deliberately without `--remove-all`. Verified against restic 0.19.1:
-    /// the plain command removes only locks whose owning process is gone,
-    /// and leaves a lock another machine is actively holding exactly where it
-    /// is — so it can never cut short a backup running elsewhere against the
-    /// same repository. `--remove-all` does tear those out, which is why it
-    /// stays out of the app entirely.
+    /// Deliberately without `--remove-all`, which tears out every lock, the
+    /// ones in use too. Verified against restic 0.19.1: the plain command
+    /// removes the locks restic calls stale. That is a lock nobody renewed
+    /// for thirty minutes, and a lock that names this machine's hostname
+    /// when no process here has its id. A lock held from a machine with
+    /// another hostname stays where it is. One held from a second Mac with
+    /// the same hostname does not: restic cannot tell it from a lock left by
+    /// a process that died here (`ResticRunner.pastStaleLocks`).
     case unlock
 
     public var arguments: [String] {
@@ -154,6 +162,10 @@ public enum ResticCommand: Equatable, Sendable {
                 + includes.flatMap { ["--include", Self.literalPattern($0)] }
         case .diff(let from, let to):
             return ["diff", from, to, "--metadata", "--json"]
+        case .listLocks:
+            return ["list", "locks", "--no-lock"]
+        case .catLock(let id):
+            return ["cat", "lock", id, "--no-lock"]
         case .unlock:
             return ["unlock"]
         }

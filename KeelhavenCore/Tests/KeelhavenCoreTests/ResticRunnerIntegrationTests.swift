@@ -226,80 +226,11 @@ final class ResticRunnerIntegrationTests: XCTestCase {
             throw XCTSkip("restic is not installed; run: brew install restic")
         }
 
-        let repoURL = workDirectory.appendingPathComponent("repo", isDirectory: true)
-        let sourceURL = workDirectory.appendingPathComponent("src", isDirectory: true)
-        try FileManager.default.createDirectory(at: sourceURL, withIntermediateDirectories: true)
-        try Data("lock test\n".utf8).write(to: sourceURL.appendingPathComponent("a.txt"))
+        // With a snapshot, so the retention pass below has something real to do.
+        let (runner, destination, credentials, repoURL, sourceURL) = try await repositoryWithOneSnapshot(binary: binary)
 
-        let destination = Destination.local(path: repoURL.path)
-        let credentials = RepoCredentials(repositoryPassword: "lock-test-password")
-        let runner = ResticRunner(binaryURL: binary)
-
-        _ = try await runner.run(
-            .initRepository,
-            destination: destination,
-            credentials: credentials,
-            decoding: ResticInitResult.self
-        )
-        // A snapshot, so the retention pass below has something real to do.
-        for try await _ in runner.backupStream(
-            .backup(sources: [sourceURL.path], excludes: [], tag: ResticCommand.snapshotTags(planID: planID), performance: .off, options: .off),
-            destination: destination,
-            credentials: credentials
-        ) {}
-
-        let holder = Process()
-        holder.executableURL = binary
-        holder.arguments = ["backup", "--stdin", "--stdin-filename", "held.txt"]
-        holder.environment = [
-            "RESTIC_REPOSITORY": repoURL.path,
-            "RESTIC_PASSWORD": credentials.repositoryPassword,
-            "PATH": "/usr/bin:/bin",
-            "HOME": NSHomeDirectory(),
-            "TMPDIR": NSTemporaryDirectory(),
-        ]
-        let holderInput = Pipe()
-        holder.standardInput = holderInput
-        holder.standardOutput = FileHandle.nullDevice
-        holder.standardError = FileHandle.nullDevice
-        try holder.run()
-        defer {
-            try? holderInput.fileHandleForWriting.close()
-            // No waitUntilExit here either — a wedged defer would hang
-            // teardown (see the SIGKILL wait below).
-            if holder.isRunning {
-                holder.terminate()
-            }
-        }
-
-        let locksURL = repoURL.appendingPathComponent("locks", isDirectory: true)
-        func lockCount() -> Int {
-            ((try? FileManager.default.contentsOfDirectory(atPath: locksURL.path)) ?? []).count
-        }
-        var lockAppeared = false
-        for _ in 0..<100 where !lockAppeared {
-            if lockCount() == 0 {
-                try await Task.sleep(nanoseconds: 50_000_000)
-            } else {
-                lockAppeared = true
-            }
-        }
-        guard lockAppeared else {
-            return XCTFail("The holder process never took a lock — test setup is broken")
-        }
-
-        // SIGKILL, not terminate: restic handles SIGTERM by releasing the
-        // lock, which is precisely the case that needs no recovery.
-        kill(holder.processIdentifier, SIGKILL)
-        // Not waitUntilExit: Process can miss a SIGKILL'd child's death and
-        // block forever (rare macOS race — it wedged both CI and local runs).
-        // kill(pid, 0) asks the kernel directly: 0 while the pid exists,
-        // ESRCH once it's gone. The lock file outlives the process either
-        // way, so a bounded wait is all the assertion below needs.
-        for _ in 0..<100 where kill(holder.processIdentifier, 0) == 0 {
-            try await Task.sleep(nanoseconds: 50_000_000)
-        }
-        XCTAssertEqual(lockCount(), 1, "SIGKILL should have left the lock behind")
+        try await leaveLockOfAKilledBackup(binary: binary, repoURL: repoURL, password: credentials.repositoryPassword)
+        XCTAssertEqual(lockCount(in: repoURL), 1, "SIGKILL should have left the lock behind")
 
         // Backups are unaffected — the reason this failure hides so well.
         for try await _ in runner.backupStream(
@@ -329,13 +260,236 @@ final class ResticRunnerIntegrationTests: XCTestCase {
             destination: destination,
             credentials: credentials
         )
-        XCTAssertEqual(lockCount(), 0, "unlock left the stale lock behind")
+        XCTAssertEqual(lockCount(in: repoURL), 0, "unlock left the stale lock behind")
 
         // Same command, now unblocked — the recovery actually recovers.
         try await runner.runIgnoringOutput(
             .forget(planID: planID, retention: .year, performance: .off),
             destination: destination,
             credentials: credentials
+        )
+    }
+
+    /// A new repository with one snapshot of a small folder in it: where the
+    /// lock tests start.
+    private func repositoryWithOneSnapshot(
+        binary: URL
+    ) async throws -> (runner: ResticRunner, destination: Destination, credentials: RepoCredentials, repoURL: URL, sourceURL: URL) {
+        let repoURL = workDirectory.appendingPathComponent("repo", isDirectory: true)
+        let sourceURL = workDirectory.appendingPathComponent("src", isDirectory: true)
+        try FileManager.default.createDirectory(at: sourceURL, withIntermediateDirectories: true)
+        try Data("lock test\n".utf8).write(to: sourceURL.appendingPathComponent("a.txt"))
+
+        let destination = Destination.local(path: repoURL.path)
+        let credentials = RepoCredentials(repositoryPassword: "lock-test-password")
+        let runner = ResticRunner(binaryURL: binary)
+
+        _ = try await runner.run(
+            .initRepository,
+            destination: destination,
+            credentials: credentials,
+            decoding: ResticInitResult.self
+        )
+        for try await _ in runner.backupStream(
+            .backup(sources: [sourceURL.path], excludes: [], tag: ResticCommand.snapshotTags(planID: planID), performance: .off, options: .off),
+            destination: destination,
+            credentials: credentials
+        ) {}
+        return (runner, destination, credentials, repoURL, sourceURL)
+    }
+
+    private func lockCount(in repoURL: URL) -> Int {
+        let locks = repoURL.appendingPathComponent("locks", isDirectory: true).path
+        return ((try? FileManager.default.contentsOfDirectory(atPath: locks)) ?? []).count
+    }
+
+    /// Starts a backup, lets it take its lock and kills it outright, which
+    /// leaves the lock in the repository with nobody behind it.
+    private func leaveLockOfAKilledBackup(binary: URL, repoURL: URL, password: String) async throws {
+        let locksBefore = lockCount(in: repoURL)
+        let holder = Process()
+        holder.executableURL = binary
+        holder.arguments = ["backup", "--stdin", "--stdin-filename", "held.txt"]
+        holder.environment = [
+            "RESTIC_REPOSITORY": repoURL.path,
+            "RESTIC_PASSWORD": password,
+            "PATH": "/usr/bin:/bin",
+            "HOME": NSHomeDirectory(),
+            "TMPDIR": NSTemporaryDirectory(),
+        ]
+        let holderInput = Pipe()
+        holder.standardInput = holderInput
+        holder.standardOutput = FileHandle.nullDevice
+        holder.standardError = FileHandle.nullDevice
+        try holder.run()
+        defer {
+            try? holderInput.fileHandleForWriting.close()
+            // No waitUntilExit here either — a wedged defer would hang
+            // teardown (see the SIGKILL wait below).
+            if holder.isRunning {
+                holder.terminate()
+            }
+        }
+
+        for _ in 0..<100 where lockCount(in: repoURL) == locksBefore {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        guard lockCount(in: repoURL) > locksBefore else {
+            return XCTFail("The holder process never took a lock — test setup is broken")
+        }
+
+        // SIGKILL, not terminate: restic handles SIGTERM by releasing the
+        // lock, which is precisely the case that needs no recovery.
+        kill(holder.processIdentifier, SIGKILL)
+        // Not waitUntilExit: Process can miss a SIGKILL'd child's death and
+        // block forever (rare macOS race — it wedged both CI and local runs).
+        // kill(pid, 0) asks the kernel directly: 0 while the pid exists,
+        // ESRCH once it's gone. The lock file outlives the process either
+        // way, so a bounded wait is all the callers need.
+        for _ in 0..<100 where kill(holder.processIdentifier, 0) == 0 {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+    }
+
+    /// What the test above leads to: nobody should have to find that button
+    /// for a lock that restic gives up on everywhere, one not renewed for
+    /// thirty minutes. A check and a retention pass clear that themselves and
+    /// carry on, since they are what it blocks.
+    ///
+    /// The repository is a real one, kept among the fixtures with the lock of
+    /// a backup that was killed on 2026-12-31, on another machine. Nothing
+    /// but its age can make it stale here.
+    func testCheckAndRetentionClearALockNobodyRenews() async throws {
+        guard let binary = IntegrationTestSupport.locateRestic() else {
+            throw XCTSkip("restic is not installed; run: brew install restic")
+        }
+        let credentials = RepoCredentials(repositoryPassword: "fixture-password")
+        let runner = ResticRunner(binaryURL: binary)
+
+        let checked = try copyOfTheRepositoryWithAnAbandonedLock(named: "checked")
+        let locks = try await runner.locks(destination: .local(path: checked.path), credentials: credentials)
+        XCTAssertEqual(locks.count, 1)
+        XCTAssertEqual(locks.first?.isAbandoned(at: Date()), true)
+        try await runner.check(damagedPacks: [], destination: .local(path: checked.path), credentials: credentials)
+        XCTAssertEqual(lockCount(in: checked), 0, "the check left the abandoned lock behind")
+
+        let cleaned = try copyOfTheRepositoryWithAnAbandonedLock(named: "cleaned")
+        try await runner.applyRetention(
+            planID: planID, retention: .year, performance: .off, mustKeep: nil,
+            destination: .local(path: cleaned.path), credentials: credentials
+        )
+        XCTAssertEqual(lockCount(in: cleaned), 0, "the retention pass left the abandoned lock behind")
+    }
+
+    private func copyOfTheRepositoryWithAnAbandonedLock(named name: String) throws -> URL {
+        let fixture = try XCTUnwrap(
+            Bundle.module.url(forResource: "Fixtures/repository-with-an-abandoned-lock", withExtension: nil)
+        )
+        let copy = workDirectory.appendingPathComponent(name, isDirectory: true)
+        try FileManager.default.copyItem(at: fixture, to: copy)
+        XCTAssertEqual(lockCount(in: copy), 1)
+        return copy
+    }
+
+    /// A lock taken a moment ago is another matter, even with nobody behind
+    /// it. restic's `unlock` would remove this one: the process is gone, and
+    /// it ran on a host of this name. A backup under way on another Mac of
+    /// the same name looks exactly like that from here, so the check and the
+    /// retention pass leave it, and say that a lock stopped them.
+    func testCheckAndRetentionLeaveALockTakenAMomentAgo() async throws {
+        guard let binary = IntegrationTestSupport.locateRestic() else {
+            throw XCTSkip("restic is not installed; run: brew install restic")
+        }
+
+        let (runner, destination, credentials, repoURL, _) = try await repositoryWithOneSnapshot(binary: binary)
+        try await leaveLockOfAKilledBackup(binary: binary, repoURL: repoURL, password: credentials.repositoryPassword)
+
+        let locks = try await runner.locks(destination: destination, credentials: credentials)
+        XCTAssertEqual(locks.count, 1)
+        let lock = try XCTUnwrap(locks.first)
+        XCTAssertEqual(lock.time.timeIntervalSinceNow, 0, accuracy: 60)
+        XCTAssertFalse(lock.isAbandoned(at: Date()))
+
+        do {
+            try await runner.check(damagedPacks: [], destination: destination, credentials: credentials)
+            XCTFail("Expected the lock to stop the check")
+        } catch let error as ResticError {
+            XCTAssertTrue(error.isRepositoryLocked, "\(error)")
+        }
+        XCTAssertEqual(lockCount(in: repoURL), 1, "the check removed a lock that may be in use")
+
+        do {
+            try await runner.applyRetention(
+                planID: planID, retention: .year, performance: .off, mustKeep: nil,
+                destination: destination, credentials: credentials
+            )
+            XCTFail("Expected the lock to stop the retention pass")
+        } catch let error as ResticError {
+            XCTAssertTrue(error.isRepositoryLocked, "\(error)")
+        }
+        XCTAssertEqual(lockCount(in: repoURL), 1, "the retention pass removed a lock that may be in use")
+    }
+
+    /// Quitting, with a real restic in the middle of a backup: sent SIGINT,
+    /// it takes its lock out of the repository before it goes.
+    func testABackupStoppedForQuittingLeavesNoLock() async throws {
+        guard let binary = IntegrationTestSupport.locateRestic() else {
+            throw XCTSkip("restic is not installed; run: brew install restic")
+        }
+
+        let repoURL = workDirectory.appendingPathComponent("repo", isDirectory: true)
+        let sourceURL = workDirectory.appendingPathComponent("src", isDirectory: true)
+        try FileManager.default.createDirectory(at: sourceURL, withIntermediateDirectories: true)
+        // More than restic gets through before it is stopped: 20 GB that
+        // take up no room on the disk.
+        let big = sourceURL.appendingPathComponent("big")
+        XCTAssertTrue(FileManager.default.createFile(atPath: big.path, contents: nil))
+        let handle = try FileHandle(forWritingTo: big)
+        try handle.truncate(atOffset: 20 << 30)
+        try handle.close()
+
+        let destination = Destination.local(path: repoURL.path)
+        let credentials = RepoCredentials(repositoryPassword: "quit-test-password")
+        let processes = ResticProcesses()
+        let runner = ResticRunner(binaryURL: binary, processes: processes)
+
+        _ = try await runner.run(
+            .initRepository,
+            destination: destination,
+            credentials: credentials,
+            decoding: ResticInitResult.self
+        )
+        let command = ResticCommand.backup(
+            sources: [sourceURL.path], excludes: [], tag: ResticCommand.snapshotTags(planID: planID),
+            performance: .off, options: .off
+        )
+        let backup = Task { () -> Error? in
+            do {
+                for try await _ in runner.backupStream(command, destination: destination, credentials: credentials) {}
+                return nil
+            } catch {
+                return error
+            }
+        }
+        for _ in 0..<200 where lockCount(in: repoURL) == 0 {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(lockCount(in: repoURL), 1, "the backup never took its lock")
+
+        XCTAssertTrue(processes.interruptAll(), "there was a restic to stop")
+        await processes.waitUntilNoneRunning(atMost: .seconds(30))
+
+        XCTAssertFalse(processes.isAnyRunning)
+        XCTAssertEqual(lockCount(in: repoURL), 0, "restic left its lock behind")
+        let error = await backup.value
+        guard case .commandFailed(let exitCode, _)? = error as? ResticError else {
+            return XCTFail("Expected restic's exit code for an interrupt, got \(String(describing: error))")
+        }
+        XCTAssertEqual(exitCode, 130)
+
+        // Nothing is in the way of the next launch's check.
+        try await ResticRunner(binaryURL: binary, processes: ResticProcesses()).check(
+            damagedPacks: [], destination: destination, credentials: credentials
         )
     }
 

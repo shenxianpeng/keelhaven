@@ -35,7 +35,12 @@ class RealResticTestCase: XCTestCase {
         try Data("hello".utf8).write(to: source.appendingPathComponent("note.txt"))
 
         let keychain = InMemoryKeychain()
-        state = AppState(bootstraps: false, keychain: keychain, storeDirectory: folder.appendingPathComponent("store"))
+        // Its own list of restic processes: a test that quits stops them
+        // for good.
+        state = AppState(
+            bootstraps: false, keychain: keychain, storeDirectory: folder.appendingPathComponent("store"),
+            processes: ResticProcesses()
+        )
         state.resticBinaryURL = restic
         let plan = BackupPlan(
             name: "Weekly", sourcePaths: [source.path],
