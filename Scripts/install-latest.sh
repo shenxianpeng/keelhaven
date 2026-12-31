@@ -43,18 +43,50 @@ esac
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
-# Newest unexpired artifact built from main for this architecture. The
-# artifacts endpoint carries the producing run and its commit, so one call
-# answers both "is there a build?" and "is it current?".
+# True when run $1 is one this repository started itself: build-app.yml,
+# dispatched by hand on main. That workflow has no other trigger, and
+# dispatching it takes write access, so a pull request cannot produce such a
+# run, whatever it does to the workflow files it brings along.
+run_is_ours() {
+    local verdict
+    verdict=$(gh api "repos/$REPO/actions/runs/$1" --jq "
+        .path == \".github/workflows/$WORKFLOW\"
+        and .event == \"workflow_dispatch\"
+        and .head_branch == \"main\"
+        and .head_repository.id != null
+        and .head_repository.id == .repository.id
+    " 2>/dev/null) || return 1
+    [[ "$verdict" == "true" ]]
+}
+
+# Newest unexpired artifact for this architecture that this repository built
+# from main. The artifacts endpoint carries the producing run and its commit,
+# so one call answers both "is there a build?" and "is it current?".
+#
+# The branch name alone proves nothing: a pull request from a fork whose
+# branch is also called "main" runs with head_branch "main", and can upload an
+# artifact under any name it likes. So the artifact must come from this
+# repository and not a fork, and its run must be one run_is_ours accepts.
+# What gets installed runs with the user's Full Disk Access.
 find_artifact() {
-    gh api "repos/$REPO/actions/artifacts?per_page=100" --jq "
+    local candidates run sha
+    candidates=$(gh api "repos/$REPO/actions/artifacts?per_page=100" --jq "
         [ .artifacts[]
           | select(.expired == false)
           | select(.name | endswith(\"-$VARIANT\"))
           | select(.workflow_run.head_branch == \"main\")
-        ] | sort_by(.created_at) | reverse | .[0]
-          | if . == null then empty else \"\(.workflow_run.id) \(.workflow_run.head_sha)\" end
-    " 2>/dev/null || true
+          | select(.workflow_run.head_repository_id != null)
+          | select(.workflow_run.head_repository_id == .workflow_run.repository_id)
+        ] | sort_by(.created_at) | reverse | .[]
+          | \"\(.workflow_run.id) \(.workflow_run.head_sha)\"
+    " 2>/dev/null) || return 0
+    while read -r run sha; do
+        if [[ -n "$run" ]] && run_is_ours "$run"; then
+            echo "$run $sha"
+            return 0
+        fi
+    done <<<"$candidates"
+    return 0
 }
 
 # Sets RUN rather than echoing it: `gh run watch` streams live progress, and
