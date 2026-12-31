@@ -25,7 +25,9 @@ Xcode works exactly the same.
 
 The app ships with its own copy of restic (universal binary, checksum-verified
 against the official release) in `Contents/MacOS/` — end users never install
-anything. A user-set path override and Homebrew locations remain as fallbacks.
+anything. Homebrew locations remain as a fallback for a build made without it.
+A debug build also runs the restic named by the `resticBinaryPath` key in the
+app's defaults, for trying another version; a release build ignores that key.
 
 ### Backend integration tests (S3 / SFTP / REST)
 
