@@ -68,11 +68,17 @@ final class AppState {
     /// Whether macOS opens Keelhaven at login. The panel and the wizard both
     /// change it, so it lives here instead of in either of them.
     private(set) var startsAtLogin = false
+    /// True once Keelhaven has begun to quit and has stopped its restic
+    /// processes. A run that ends from then on was not allowed to finish, so
+    /// it is not written down as a failure: the backup is due again at the
+    /// next launch, and a check or a retention pass at the next backup.
+    private(set) var isQuitting = false
 
     @ObservationIgnored private let keychain: KeychainStoring
     @ObservationIgnored private let planStore: PlanStore
     @ObservationIgnored private let historyStore: RunHistoryStore
     @ObservationIgnored private let loginItem: LoginItemService
+    @ObservationIgnored private let processes: ResticProcesses
     @ObservationIgnored private let scheduler = SchedulerService()
     @ObservationIgnored private var wakeObserver: NSObjectProtocol?
     @ObservationIgnored private var mountObserver: NSObjectProtocol?
@@ -94,15 +100,18 @@ final class AppState {
         bootstraps: Bool = true,
         keychain: KeychainStoring = KeychainStore(),
         storeDirectory: URL = PlanStore.defaultDirectory(),
-        loginItem: LoginItemService = .system
+        loginItem: LoginItemService = .system,
+        processes: ResticProcesses = .shared
     ) {
         self.keychain = keychain
         self.loginItem = loginItem
+        self.processes = processes
         planStore = PlanStore(directory: storeDirectory)
         historyStore = RunHistoryStore(directory: storeDirectory)
         resticBinaryURL = ResticLocator.locate()
         startsAtLogin = loginItem.isEnabled()
         guard bootstraps else { return }
+        AppDelegate.appState = self
         Task {
             await self.bootstrap()
         }
@@ -174,6 +183,26 @@ final class AppState {
         // Offer the welcome window only when we know for sure there are no
         // plans, never when some exist on disk that could not be read.
         shouldOfferWelcome = plans.isEmpty && planLoadError == nil
+    }
+
+    // MARK: - Quitting
+
+    /// Called when Keelhaven is asked to quit. Sends SIGINT to every restic
+    /// that is running, so that each removes its lock from its repository
+    /// and exits, and lets no new one start.
+    ///
+    /// Without this, restic outlived Keelhaven by one line of output, was
+    /// killed for writing to a pipe nobody read, and left its lock behind. A
+    /// lock like that blocks every check and retention pass after it.
+    ///
+    /// Returns nil when no restic is running. Otherwise the task ends when
+    /// they have all exited, or after ten seconds.
+    func prepareToQuit() -> Task<Void, Never>? {
+        isQuitting = true
+        guard processes.interruptAll() else { return nil }
+        return Task.detached { [processes] in
+            await processes.waitUntilNoneRunning()
+        }
     }
 
     // MARK: - Start at login
@@ -448,7 +477,7 @@ final class AppState {
             }
 
             let credentials = try credentials(for: plan)
-            let runner = ResticRunner(binaryURL: binaryURL)
+            let runner = ResticRunner(binaryURL: binaryURL, processes: processes)
             let stream = runner.backupStream(
                 .backup(
                     sources: plan.sourcePaths,
@@ -506,6 +535,10 @@ final class AppState {
                 await NotificationService.postBackupFinished(planName: plan.name, summary: summary)
             }
             await runDueMaintenance(planID: plan.id, binaryURL: binaryURL)
+        } catch _ where isQuitting {
+            // Keelhaven is quitting and stopped restic itself. `lastRun` is
+            // left as it was, so the plan is still due at the next launch.
+            runStates[plan.id] = .idle
         } catch is CancellationError {
             // Stopped from the row. Not a restic error and not a surprise,
             // so no notification — but not a success either: the record says
@@ -640,7 +673,7 @@ final class AppState {
         let damagedBefore = plan.lastCheck?.damagedPacks ?? []
         do {
             let credentials = try credentials(for: plan)
-            let runner = ResticRunner(binaryURL: binaryURL)
+            let runner = ResticRunner(binaryURL: binaryURL, processes: processes)
             try await runner.check(
                 damagedPacks: damagedBefore,
                 destination: plan.destination,
@@ -653,6 +686,10 @@ final class AppState {
             ))
             runStates[plan.id] = stateBefore
             // Success is silent — the plan row's "Verified" line is enough.
+        } catch _ where isQuitting {
+            // Stopped for quitting, which says nothing about the repository.
+            // The check is due again at the next backup.
+            runStates[plan.id] = stateBefore
         } catch let error as ResticError where error.isRepositoryLocked {
             // `check` needs an exclusive lock, so another program using the
             // repository stops it before it looks at anything. Not a failed
@@ -729,7 +766,7 @@ final class AppState {
 
         do {
             let credentials = try credentials(for: plan)
-            let runner = ResticRunner(binaryURL: binaryURL)
+            let runner = ResticRunner(binaryURL: binaryURL, processes: processes)
             let stream = runner.backupStream(
                 .previewBackup(
                     sources: plan.sourcePaths,
@@ -783,7 +820,7 @@ final class AppState {
         resticTask { [self] in
             do {
                 let credentials = try credentials(for: plan)
-                let runner = ResticRunner(binaryURL: binaryURL)
+                let runner = ResticRunner(binaryURL: binaryURL, processes: processes)
                 try await runner.runIgnoringOutput(
                     .unlock,
                     destination: plan.destination,
@@ -813,7 +850,7 @@ final class AppState {
         let startedAt = Date()
         do {
             let credentials = try credentials(for: plan)
-            let runner = ResticRunner(binaryURL: binaryURL)
+            let runner = ResticRunner(binaryURL: binaryURL, processes: processes)
             try await runner.applyRetention(
                 planID: plan.id,
                 retention: plan.retention,
@@ -829,6 +866,9 @@ final class AppState {
             ))
             runStates[plan.id] = stateBefore
             // Success is silent — space quietly reclaimed is the feature.
+        } catch _ where isQuitting {
+            // Stopped for quitting; due again at the next backup.
+            runStates[plan.id] = stateBefore
         } catch {
             let resticError = error as? ResticError
             let message = resticError?.localizedDescription ?? error.localizedDescription

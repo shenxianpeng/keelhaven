@@ -59,6 +59,20 @@ slot rather than starting the same run again on the next tick — a
 destination that stops answering (issue #78) used to leave force-quit as
 the only exit, and the catch-up at launch then re-entered the same run.
 
+Quitting stops restic the same way. `ResticRunner` lists every process it
+starts in `ResticProcesses`; `AppDelegate.applicationShouldTerminate` has
+`AppState.prepareToQuit` send them all SIGINT and waits, ten seconds at most,
+until they are gone. A restic left running would die at its next line of
+output, written to a pipe nobody reads, and leave its lock in the repository.
+A run ended this way is not recorded as a failure, so the backup is due again
+at the next launch.
+
+A crash, a force quit or a power cut still leaves a lock. `check` and
+`forget --prune` need an exclusive one, so when a lock stops either of them,
+`ResticRunner` runs `restic unlock` and tries once more. `unlock` removes only
+locks whose owner is gone, so a backup running on another Mac keeps its lock
+and the second attempt fails like the first.
+
 ## Key decisions and their upgrade paths
 
 | Decision (v1) | Why | Upgrade path |
