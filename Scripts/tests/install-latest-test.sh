@@ -83,4 +83,13 @@ expect "has nothing to offer when there are no artifacts" \
     "" \
     "$(chosen artifacts-none.json)"
 
+# GitHub does not answer for the newest build's run (no run-9009.json, so the
+# stand-in gh fails). The build after it is a real one, but taking it would
+# install an older Keelhaven without a word. The script has to stop instead.
+status=0
+got=$(chosen artifacts-newest-run-unreachable.json 2>"$WORK/stderr") || status=$?
+expect "stops when it cannot ask about a run, and does not fall back to an older build" \
+    "status 1, chose '', said: Could not ask GitHub about run 9009, so this cannot tell which build to install. Try again." \
+    "status $status, chose '$got', said: $(cat "$WORK/stderr")"
+
 exit "$FAILED"
