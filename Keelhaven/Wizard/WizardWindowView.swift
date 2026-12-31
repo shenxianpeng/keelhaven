@@ -186,12 +186,9 @@ struct WizardWindowView: View {
                 model.reset()
                 dismiss()
                 if loginItemRefused {
-                    // Not from inside this task: a modal alert there keeps
-                    // every other main-actor task waiting until it is closed,
-                    // the first backup included.
-                    RunLoop.main.perform {
-                        MainActor.assumeIsolated { explainLoginItemRefused() }
-                    }
+                    // The first backup is one of the tasks this must not
+                    // hold up.
+                    ModalDialog.presentOutsideTask { explainLoginItemRefused() }
                 }
             } catch {
                 model.isCreating = false
