@@ -261,25 +261,29 @@ struct PlanStatusRow: View {
         NSApp.activate(ignoringOtherApps: true)
         Task {
             let outcome = await appState.previewBackup(plan)
-            NSApp.activate(ignoringOtherApps: true)
-            let alert = NSAlert()
-            switch outcome {
-            case .summary(let summary):
-                alert.messageText = String(localized: "Preview of “\(plan.name)”")
-                alert.informativeText = Self.previewBody(summary)
-                alert.alertStyle = .informational
-            case .failed(let message):
-                alert.messageText = String(localized: "Couldn't preview “\(plan.name)”")
-                alert.informativeText = message
-                alert.alertStyle = .warning
-            case .unavailable(let message):
-                alert.messageText = String(localized: "Can't preview right now")
-                alert.informativeText = message
-                alert.alertStyle = .informational
-            }
-            alert.addButton(withTitle: String(localized: "OK"))
-            alert.runModal()
+            ModalDialog.presentOutsideTask { showPreview(outcome) }
         }
+    }
+
+    private func showPreview(_ outcome: AppState.PreviewOutcome) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        switch outcome {
+        case .summary(let summary):
+            alert.messageText = String(localized: "Preview of “\(plan.name)”")
+            alert.informativeText = Self.previewBody(summary)
+            alert.alertStyle = .informational
+        case .failed(let message):
+            alert.messageText = String(localized: "Couldn't preview “\(plan.name)”")
+            alert.informativeText = message
+            alert.alertStyle = .warning
+        case .unavailable(let message):
+            alert.messageText = String(localized: "Can't preview right now")
+            alert.informativeText = message
+            alert.alertStyle = .informational
+        }
+        alert.addButton(withTitle: String(localized: "OK"))
+        alert.runModal()
     }
 
     /// The whole point of the feature in two sentences: what would be stored,
@@ -327,7 +331,7 @@ struct PlanStatusRow: View {
             // delete is declined now, say so — a silent no-op after a confirm
             // and a fingerprint reads as "it didn't work".
             if appState.deletePlan(plan) == .planIsActive {
-                explainDeleteDeclined()
+                ModalDialog.presentOutsideTask { explainDeleteDeclined() }
             }
         }
     }
