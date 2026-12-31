@@ -15,8 +15,8 @@ enum ResticLocator {
         "/usr/local/bin/restic",
     ]
 
-    static func locate() -> URL? {
-        if let override = UserDefaults.standard.string(forKey: overrideDefaultsKey),
+    static func locate(defaults: UserDefaults = .standard) -> URL? {
+        if let override = defaults.string(forKey: overrideDefaultsKey),
            FileManager.default.isExecutableFile(atPath: override) {
             return URL(fileURLWithPath: override)
         }

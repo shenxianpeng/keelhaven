@@ -19,6 +19,11 @@ test-app: restic ## Run the app's own tests (menu bar panel); never launches Kee
 	xcodegen generate
 	xcodebuild test -project Keelhaven.xcodeproj -scheme KeelhavenTests \
 		-derivedDataPath build -packageAuthorizationProvider netrc CODE_SIGNING_ALLOWED=NO
+	# Once more as a Release build, for what only a release does differently:
+	# it ignores the restic path in the app's defaults.
+	xcodebuild test -project Keelhaven.xcodeproj -scheme KeelhavenTests \
+		-configuration Release -only-testing:KeelhavenTests/ResticLocatorTests \
+		-derivedDataPath build -packageAuthorizationProvider netrc CODE_SIGNING_ALLOWED=NO
 
 bench-remote: ## Measure restic ls latency against S3/SFTP at injected round trips
 	./Scripts/bench-remote-ls.sh
