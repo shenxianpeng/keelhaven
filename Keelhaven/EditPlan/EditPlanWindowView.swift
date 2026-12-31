@@ -146,6 +146,9 @@ struct EditPlanWindowView: View {
                     .accessibilityLabel("Remove \(path)")
                 }
             }
+            ForEach(model.sourcesContainingRepository, id: \.self) { path in
+                HintCallout(.error, "This plan's backup is stored inside “\(path)”, so that folder can't be backed up into it. Remove the folder to save.")
+            }
         }
     }
 

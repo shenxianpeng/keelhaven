@@ -18,8 +18,11 @@ final class EditPlanModel {
     /// The SFTP key as typed. Only meaningful for an SFTP plan.
     var sftpIdentityFile = ""
     private var isSFTP = false
+    /// Where the plan's repository is. Shown locked, never edited here.
+    private var destination: Destination?
 
     func load(from plan: BackupPlan) {
+        destination = plan.destination
         name = plan.name
         sourcePaths = plan.sourcePaths
         (scheduleKind, dailyTime, weekday, hourInterval) = plan.schedule.editorComponents
@@ -33,8 +36,16 @@ final class EditPlanModel {
         }
     }
 
+    /// The listed folders the plan's own repository is stored in. The wizard
+    /// refuses that pairing from the destination's side; here the destination
+    /// is fixed, so the folder is what has to go.
+    var sourcesContainingRepository: [String] {
+        destination?.sourcesContainingRepository(sourcePaths) ?? []
+    }
+
     var isValid: Bool {
         !name.trimmingCharacters(in: .whitespaces).isEmpty && !sourcePaths.isEmpty
+            && sourcesContainingRepository.isEmpty
             && !(isSFTP && SSHKeyField.problem(with: sftpIdentityFile) != nil)
     }
 

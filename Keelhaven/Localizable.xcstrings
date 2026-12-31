@@ -3469,6 +3469,16 @@
           }
         }
       }
+    },
+    "This plan's backup is stored inside “%@”, so that folder can't be backed up into it. Remove the folder to save.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个计划的备份就存放在“%@”里面，所以不能再把这个文件夹备份进去。移除它才能保存。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
