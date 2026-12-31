@@ -64,16 +64,27 @@ public actor ResticRunner {
         }
     }
 
-    /// Runs `work`, and once more if a repository lock stopped it.
+    /// Runs `work`, and once more if a repository lock stopped it and every
+    /// lock there has been abandoned.
     ///
     /// A check and a retention pass need the repository to themselves, so
     /// one lock left behind stops them every time, while backups go on
     /// working around it. A restic that was killed leaves one: Keelhaven
-    /// crashed or was force quit, or the power went. So in between the two
-    /// attempts `restic unlock` removes the locks whose owner is gone: a
-    /// process that no longer runs on this Mac, or anyone who has not
-    /// renewed a lock for 30 minutes. A backup really under way on another
-    /// Mac keeps its lock, and the second attempt fails like the first.
+    /// crashed or was force quit, or the power went. In between the two
+    /// attempts `restic unlock` removes it.
+    ///
+    /// Not any lock, though. `unlock` removes the locks restic calls stale,
+    /// and it has two rules for that. One holds on every machine: nobody
+    /// renewed the lock for thirty minutes. The other is a guess: the lock
+    /// names this machine's hostname and no process here has its id. Two
+    /// Macs can share a hostname, and then that describes a backup under way
+    /// on the other one, whose lock `unlock` would remove just before a
+    /// prune. Checked with restic 0.19.1. So `unlock` runs only when the
+    /// first rule covers every lock in the repository, and a lock younger
+    /// than that waits for its thirty minutes, also when it is our own.
+    ///
+    /// A lock that turns up between reading the locks and `unlock` is not
+    /// protected by this: restic offers no way to remove one lock by its id.
     private func pastStaleLocks(
         destination: Destination,
         credentials: RepoCredentials,
@@ -82,15 +93,28 @@ public actor ResticRunner {
         do {
             try await work()
         } catch let locked as ResticError where locked.isRepositoryLocked {
-            // Whatever goes wrong with unlocking, the lock is what stopped this.
-            guard (try? await runIgnoringOutput(.unlock, destination: destination, credentials: credentials)) != nil else { throw locked }
+            // Whatever goes wrong from here on, the lock is what stopped this.
+            guard let found = try? await locks(destination: destination, credentials: credentials),
+                  !found.isEmpty,
+                  found.allSatisfy({ $0.isAbandoned(at: Date()) }),
+                  (try? await runIgnoringOutput(.unlock, destination: destination, credentials: credentials)) != nil
+            else { throw locked }
             try await work()
         }
     }
 
     /// The locks now in the repository.
     func locks(destination: Destination, credentials: RepoCredentials) async throws -> [ResticLock] {
-        []
+        let listing = try await execute(.listLocks, destination: destination, credentials: credentials)
+        guard listing.exitCode == 0 else {
+            throw ResticError.classify(exitCode: listing.exitCode, stderr: listing.stderrText)
+        }
+        var locks: [ResticLock] = []
+        for id in ResticLock.ids(inListing: listing.stdout) {
+            let lock = try await run(.catLock(id: id), destination: destination, credentials: credentials, decoding: ResticLock.self)
+            locks.append(lock)
+        }
+        return locks
     }
 
     /// One retention pass over the snapshots plan `planID` made, sparing

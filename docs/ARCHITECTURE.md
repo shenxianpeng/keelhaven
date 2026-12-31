@@ -69,9 +69,18 @@ at the next launch.
 
 A crash, a force quit or a power cut still leaves a lock. `check` and
 `forget --prune` need an exclusive one, so when a lock stops either of them,
-`ResticRunner` runs `restic unlock` and tries once more. `unlock` removes only
-locks whose owner is gone, so a backup running on another Mac keeps its lock
-and the second attempt fails like the first.
+`ResticRunner` reads the locks in the repository, and if nobody renewed any of
+them for thirty minutes it runs `restic unlock` and tries once more. A younger
+lock stays, and the check or clean-up is tried again after the next backup.
+
+The thirty minutes are restic's own rule for a stale lock, and the one that
+holds on every machine: a running restic renews its lock every five. `unlock`
+has a second rule, which Keelhaven does not rely on: the lock names this
+machine's hostname and no process here has its id. Two Macs can share a
+hostname (`MacBook-Pro.local` on two networks), and then that also describes a
+backup under way on the other Mac. With restic 0.19.1, `unlock` removed such a
+lock and `forget --prune` went ahead beside the running backup. The Unlock
+menu item still runs a plain `restic unlock`, on request.
 
 ## Key decisions and their upgrade paths
 
