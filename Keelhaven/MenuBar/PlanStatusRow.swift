@@ -256,7 +256,9 @@ struct PlanStatusRow: View {
 
     /// Runs the dry run and reports what it found. NSAlert for the same
     /// reason as the dialogs above: the panel is gone by the time the answer
-    /// arrives, and a SwiftUI alert would go with it (issue #11).
+    /// arrives, and a SwiftUI alert would go with it (issue #11). Unlike
+    /// those, this one is asked for by a task, so it opens through
+    /// `ModalDialog`.
     private func runPreview() {
         NSApp.activate(ignoringOtherApps: true)
         Task {

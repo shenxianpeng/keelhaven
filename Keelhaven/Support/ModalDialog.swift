@@ -9,9 +9,15 @@ import AppKit
 /// arrive on the main queue, and the queue does not start the next one
 /// while the task that opened the dialog has not returned. A preview result
 /// left open overnight held up every scheduled backup.
+///
+/// So the task hands the dialog to the run loop and returns. The run loop
+/// is not the queue: while a dialog it opened is up, the queue is served
+/// as usual.
 enum ModalDialog {
     @MainActor
     static func presentOutsideTask(_ present: @escaping @MainActor () -> Void) {
-        present()
+        RunLoop.main.perform {
+            MainActor.assumeIsolated { present() }
+        }
     }
 }
