@@ -13,6 +13,7 @@ git clone git@github.com:shenxianpeng/keelhaven.git && cd keelhaven
 make bootstrap   # brew install restic xcodegen gh
 make test        # KeelhavenCore tests, incl. the real-restic integration suite
 make test-app    # the app's own tests: the menu bar panel's height
+make test-scripts # the tests for Scripts/ (bash and jq, installs nothing)
 make build       # vendor restic + xcodegen generate + Release xcodebuild
 make install     # build from source and install to /Applications
 make update      # install the latest CI build instead (no local build)
@@ -96,7 +97,9 @@ SFTP, and it is paid per invocation.
 
 **Use the install script** — it downloads the newest successful build for your
 Mac's architecture, replaces /Applications/Keelhaven.app, strips quarantine,
-quits any running copy, and launches the new one:
+quits any running copy, and launches the new one. It installs only what
+`build-app.yml` built in this repository from `main`, never an artifact a pull
+request uploaded:
 
 ```bash
 ./Scripts/install-latest.sh        # needs: brew install gh (authenticated)

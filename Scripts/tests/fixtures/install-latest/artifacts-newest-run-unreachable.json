@@ -1,0 +1,33 @@
+{
+  "total_count": 2,
+  "artifacts": [
+    {
+      "id": 9,
+      "name": "Keelhaven-998-apple-silicon",
+      "size_in_bytes": 40000000,
+      "expired": false,
+      "created_at": "2026-12-31T12:00:00Z",
+      "workflow_run": {
+        "id": 9009,
+        "repository_id": 1346798098,
+        "head_repository_id": 1346798098,
+        "head_branch": "main",
+        "head_sha": "9999999999999999999999999999999999999999"
+      }
+    },
+    {
+      "id": 3,
+      "name": "Keelhaven-41-apple-silicon",
+      "size_in_bytes": 40000000,
+      "expired": false,
+      "created_at": "2026-12-28T12:00:00Z",
+      "workflow_run": {
+        "id": 9003,
+        "repository_id": 1346798098,
+        "head_repository_id": 1346798098,
+        "head_branch": "main",
+        "head_sha": "3333333333333333333333333333333333333333"
+      }
+    }
+  ]
+}
