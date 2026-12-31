@@ -31,14 +31,19 @@ at build time, so the released DMG is always right — but source builds
 stale value makes them nag themselves to "update" to the version they
 already have.
 
+The version's [release notes](#release-notes) must be on `main` too. Without
+them every path stops before it builds anything.
+
 ### One button, from GitHub (recommended)
 
 Actions → Release → **Run workflow**: enter the version, tick **publish**.
 The run bumps `project.yml` on `main` if needed, builds the universal DMG,
 creates the `v<version>` tag and the GitHub Release, and bumps the
 [Homebrew tap](#homebrew-tap) when its secret is set. Guard rails: publish
-runs only from `main`, refuse an existing tag, refuse a malformed version.
-Left unticked, a manual run stays the artifact-only dry run.
+runs only from `main`, refuse an existing tag, refuse a malformed version,
+refuse missing release notes. Left unticked, a manual run stays the
+artifact-only dry run; it shows the notes on the run's summary page and only
+warns if there are none.
 
 ### From this Mac (no Actions minutes needed)
 
@@ -50,8 +55,8 @@ make release VERSION=0.2.0
 Actions quota is exhausted — the same situation `Scripts/deploy-site.sh`
 covers for the website. It runs the core tests (the only gate left when PR
 CI can't run), builds the universal ad-hoc-signed DMG, tags `v0.2.0` and
-pushes the tag, publishes the GitHub Release with the first-launch note
-(`Scripts/first-launch-note.md`, shared with the workflow), bumps the
+pushes the tag, publishes the GitHub Release with the
+[release notes](#release-notes), bumps the
 [Homebrew tap](#homebrew-tap), then runs `deploy-site.sh` — which mirrors
 the DMG plus `latest.json` to `https://keelhaven.app/downloads/` as part of
 the site deploy.
@@ -72,12 +77,14 @@ git tag v0.2.0
 git push origin v0.2.0
 ```
 
+If the run stops because the tagged commit has no release notes, delete the
+tag (`git push --delete origin v0.2.0`), merge the notes and tag again.
+
 Watch the run under Actions → Release. On success (same for the one-button
 path):
 
 1. A GitHub Release for the tag appears with `Keelhaven-0.2.0.dmg` attached
-   and first-launch instructions in the body (omitted once builds are
-   notarized).
+   and the [release notes](#release-notes) in the body.
 2. The run then dispatches `website.yml`, which mirrors the DMG to
    `https://keelhaven.app/downloads/`, writes `latest.json` next to it and
    copies the release's `appcast.xml` to the site root.
@@ -91,6 +98,38 @@ Every path ends in the same place, and they can be mixed freely: both the
 workflow and `deploy-site.sh` mirror whatever the *newest published release*
 is, so a later Actions deploy won't clobber a locally cut release or vice
 versa.
+
+## Release notes
+
+Every GitHub Release has the same parts in the same order. Only the first two
+are written for each release, in `docs/release-notes/v<version>.md`; nothing
+is edited on the release page afterwards.
+
+| Part | Where it comes from |
+|---|---|
+| **When you update** (optional) | `docs/release-notes/v<version>.md` |
+| **Highlights** | the same file |
+| **Install** | `Scripts/first-launch-note.md`, left out once builds are notarized |
+| **What's Changed** | GitHub's own list of merged pull requests |
+
+Before a release, copy `docs/release-notes/TEMPLATE.md` to
+`docs/release-notes/v<version>.md` and merge it to `main`, in the same pull
+request as the website copy for that release if there is any.
+[`v0.9.9.md`](release-notes/v0.9.9.md) is an example.
+
+- **When you update** is what the reader has to do or know around the update.
+  The template carries the one reminder that every ad-hoc signed release
+  needs. At most 300 characters; leave the section out when there is nothing
+  to say.
+- **Highlights** are 1 to 4 changes that someone using the app will notice:
+  `- **What changed.** What it means.`, one sentence each, at most 140
+  characters. Numbers, limits and smaller changes stay in the pull requests,
+  which GitHub's list links to.
+- Keep each paragraph and each highlight on one line. A release page shows
+  every line break in the source.
+
+`make release-notes VERSION=0.9.9` checks the format and prints the result.
+`Scripts/release-notes.sh` does the work for both release paths.
 
 ## In-app updates (Sparkle)
 
@@ -273,7 +312,9 @@ identity but not the profile; `KEELHAVEN_ADHOC=1` forces an ad-hoc release.
 The first-launch walkthrough in the site FAQ (en + zh), the README and
 `Scripts/first-launch-note.md` describes unsigned builds; reword it to say
 releases from that version on open without a prompt, and that Full Disk
-Access survives updates.
+Access survives updates. Take the **When you update** reminder out of
+`docs/release-notes/TEMPLATE.md` as well, once an update from one notarized
+version to the next no longer asks again.
 
 ## Troubleshooting
 

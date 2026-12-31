@@ -3,10 +3,10 @@
 
 .DEFAULT_GOAL := help
 
-.PHONY: help bootstrap test test-app bench-remote restic build dmg release install update dev-site deploy-site metrics clean
+.PHONY: help bootstrap test test-app bench-remote restic build dmg release release-notes install update dev-site deploy-site metrics clean
 
 help: ## List available targets
-	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-12s %s\n", $$1, $$2}'
+	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-14s %s\n", $$1, $$2}'
 
 bootstrap: ## Install development dependencies via Homebrew
 	brew install restic xcodegen gh
@@ -36,6 +36,9 @@ dmg: build ## Package the Release build into Keelhaven.dmg (ad-hoc signed locall
 
 release: ## Cut a public release from this Mac: tests, universal DMG, GitHub Release, site mirror (make release VERSION=0.2.0)
 	./Scripts/release-local.sh $(VERSION)
+
+release-notes: ## Check and print a version's release notes (make release-notes VERSION=0.2.0)
+	@./Scripts/release-notes.sh $(VERSION)
 
 install: build ## Build from source and install to /Applications
 	./Scripts/install-local.sh
