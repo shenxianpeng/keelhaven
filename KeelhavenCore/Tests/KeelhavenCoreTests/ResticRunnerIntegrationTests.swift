@@ -226,27 +226,8 @@ final class ResticRunnerIntegrationTests: XCTestCase {
             throw XCTSkip("restic is not installed; run: brew install restic")
         }
 
-        let repoURL = workDirectory.appendingPathComponent("repo", isDirectory: true)
-        let sourceURL = workDirectory.appendingPathComponent("src", isDirectory: true)
-        try FileManager.default.createDirectory(at: sourceURL, withIntermediateDirectories: true)
-        try Data("lock test\n".utf8).write(to: sourceURL.appendingPathComponent("a.txt"))
-
-        let destination = Destination.local(path: repoURL.path)
-        let credentials = RepoCredentials(repositoryPassword: "lock-test-password")
-        let runner = ResticRunner(binaryURL: binary)
-
-        _ = try await runner.run(
-            .initRepository,
-            destination: destination,
-            credentials: credentials,
-            decoding: ResticInitResult.self
-        )
-        // A snapshot, so the retention pass below has something real to do.
-        for try await _ in runner.backupStream(
-            .backup(sources: [sourceURL.path], excludes: [], tag: ResticCommand.snapshotTags(planID: planID), performance: .off, options: .off),
-            destination: destination,
-            credentials: credentials
-        ) {}
+        // With a snapshot, so the retention pass below has something real to do.
+        let (runner, destination, credentials, repoURL, sourceURL) = try await repositoryWithOneSnapshot(binary: binary)
 
         try await leaveLockOfAKilledBackup(binary: binary, repoURL: repoURL, password: credentials.repositoryPassword)
         XCTAssertEqual(lockCount(in: repoURL), 1, "SIGKILL should have left the lock behind")
@@ -287,6 +268,34 @@ final class ResticRunnerIntegrationTests: XCTestCase {
             destination: destination,
             credentials: credentials
         )
+    }
+
+    /// A new repository with one snapshot of a small folder in it: where the
+    /// lock tests start.
+    private func repositoryWithOneSnapshot(
+        binary: URL
+    ) async throws -> (runner: ResticRunner, destination: Destination, credentials: RepoCredentials, repoURL: URL, sourceURL: URL) {
+        let repoURL = workDirectory.appendingPathComponent("repo", isDirectory: true)
+        let sourceURL = workDirectory.appendingPathComponent("src", isDirectory: true)
+        try FileManager.default.createDirectory(at: sourceURL, withIntermediateDirectories: true)
+        try Data("lock test\n".utf8).write(to: sourceURL.appendingPathComponent("a.txt"))
+
+        let destination = Destination.local(path: repoURL.path)
+        let credentials = RepoCredentials(repositoryPassword: "lock-test-password")
+        let runner = ResticRunner(binaryURL: binary)
+
+        _ = try await runner.run(
+            .initRepository,
+            destination: destination,
+            credentials: credentials,
+            decoding: ResticInitResult.self
+        )
+        for try await _ in runner.backupStream(
+            .backup(sources: [sourceURL.path], excludes: [], tag: ResticCommand.snapshotTags(planID: planID), performance: .off, options: .off),
+            destination: destination,
+            credentials: credentials
+        ) {}
+        return (runner, destination, credentials, repoURL, sourceURL)
     }
 
     private func lockCount(in repoURL: URL) -> Int {
@@ -350,26 +359,7 @@ final class ResticRunnerIntegrationTests: XCTestCase {
             throw XCTSkip("restic is not installed; run: brew install restic")
         }
 
-        let repoURL = workDirectory.appendingPathComponent("repo", isDirectory: true)
-        let sourceURL = workDirectory.appendingPathComponent("src", isDirectory: true)
-        try FileManager.default.createDirectory(at: sourceURL, withIntermediateDirectories: true)
-        try Data("lock test\n".utf8).write(to: sourceURL.appendingPathComponent("a.txt"))
-
-        let destination = Destination.local(path: repoURL.path)
-        let credentials = RepoCredentials(repositoryPassword: "lock-test-password")
-        let runner = ResticRunner(binaryURL: binary)
-
-        _ = try await runner.run(
-            .initRepository,
-            destination: destination,
-            credentials: credentials,
-            decoding: ResticInitResult.self
-        )
-        for try await _ in runner.backupStream(
-            .backup(sources: [sourceURL.path], excludes: [], tag: ResticCommand.snapshotTags(planID: planID), performance: .off, options: .off),
-            destination: destination,
-            credentials: credentials
-        ) {}
+        let (runner, destination, credentials, repoURL, _) = try await repositoryWithOneSnapshot(binary: binary)
 
         try await leaveLockOfAKilledBackup(binary: binary, repoURL: repoURL, password: credentials.repositoryPassword)
         XCTAssertEqual(lockCount(in: repoURL), 1)

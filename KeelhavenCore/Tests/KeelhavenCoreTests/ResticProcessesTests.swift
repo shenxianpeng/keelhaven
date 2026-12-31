@@ -4,32 +4,13 @@ import XCTest
 /// Quitting stops every restic that is running, and waits for it. Small
 /// scripts stand in for restic here, so this runs anywhere;
 /// `ResticRunnerIntegrationTests` does it once more with the real one.
-final class ResticProcessesTests: XCTestCase {
-    private var workDirectory: URL!
-
+final class ResticProcessesTests: FakeResticTestCase {
     private let destination = Destination.local(path: "/tmp/unused-repo")
     private let credentials = RepoCredentials(repositoryPassword: "pw", s3SecretAccessKey: nil)
     private let backup = ResticCommand.backup(sources: ["/tmp"], excludes: [], tag: nil, performance: .off, options: .off)
 
     private var started: URL { workDirectory.appendingPathComponent("started") }
     private var cleanedUp: URL { workDirectory.appendingPathComponent("cleaned-up") }
-
-    override func setUpWithError() throws {
-        workDirectory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("KeelhavenProcesses-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: workDirectory, withIntermediateDirectories: true)
-    }
-
-    override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: workDirectory)
-    }
-
-    private func fakeBinary(script: String) throws -> URL {
-        let url = workDirectory.appendingPathComponent("fake-restic")
-        try ("#!/bin/sh\n" + script + "\n").write(to: url, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
-        return url
-    }
 
     /// Runs until it is sent SIGINT, then says that it cleaned up and exits
     /// with restic's code for that. The real one removes its lock there.

@@ -5,29 +5,9 @@ import XCTest
 /// fake executables instead of restic, so they run everywhere deterministically
 /// (the happy paths against the real binary live in
 /// `ResticRunnerIntegrationTests`).
-final class ResticRunnerProcessTests: XCTestCase {
-    private var workDirectory: URL!
-
+final class ResticRunnerProcessTests: FakeResticTestCase {
     private let destination = Destination.local(path: "/tmp/unused-repo")
     private let credentials = RepoCredentials(repositoryPassword: "pw", s3SecretAccessKey: nil)
-
-    override func setUpWithError() throws {
-        workDirectory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("KeelhavenFakeBinary-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: workDirectory, withIntermediateDirectories: true)
-    }
-
-    override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: workDirectory)
-    }
-
-    /// Writes an executable shell script standing in for restic.
-    private func fakeBinary(script: String) throws -> URL {
-        let url = workDirectory.appendingPathComponent("fake-restic")
-        try ("#!/bin/sh\n" + script + "\n").write(to: url, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
-        return url
-    }
 
     // MARK: - One-shot commands
 
