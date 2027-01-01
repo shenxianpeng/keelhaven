@@ -1,0 +1,1 @@
+import{_ as t,o as a,c as o,a0 as s}from"./chunks/framework.DQOulFGV.js";const d=JSON.parse('{"title":"Privacy","description":"","frontmatter":{},"headers":[],"relativePath":"privacy.md","filePath":"privacy.md"}'),i={name:"privacy.md"};function r(n,e,l,h,u,c){return a(),o("div",null,[...e[0]||(e[0]=[s("",6)])])}const y=t(i,[["render",r]]);export{d as __pageData,y as default};
