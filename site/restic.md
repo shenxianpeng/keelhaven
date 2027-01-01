@@ -20,7 +20,7 @@ Keychain and the menu bar.
 | Verification, weekly by default | `restic check --read-data-subset=5G`, or `1G` when the destination is not a folder or drive |
 | Opening a snapshot to choose files | `restic ls <snapshot> --json` |
 | Restore | `restic restore <snapshot> --target <new folder>`, plus `--include <path>` for each file or folder you picked |
-| A stale lock, when you ask | `restic unlock` — never `--remove-all` |
+| A stale lock, when you ask or when it blocks a check or cleanup | `restic unlock` — never `--remove-all` |
 
 One restic process runs at a time, app-wide. The second tag is
 the plan's own and arrived in 0.9.7 — *Use a repository you already have*,
@@ -32,6 +32,15 @@ that has files the newer ones are missing. Keelhaven then asks
 the rest by ID with `restic forget --prune <id>…`. When a check finds damaged
 data, the next one reads that part again with `--read-data-subset=<n>/256`
 instead of a new sample, so the warning stays until it is repaired.
+
+Quitting Keelhaven interrupts restic first, so restic removes its own lock. A
+crash or a power cut still leaves one behind, and `check` and
+`forget --prune` cannot run past it. Since 0.9.10, when a lock stops either of
+them, Keelhaven reads the locks with `restic list locks --no-lock` and
+`restic cat lock <id> --no-lock`, and runs `restic unlock` by itself only if
+none of them was renewed in the last 30 minutes. That is restic's own rule for
+a stale lock: a running restic renews its lock every 5. A younger lock is left
+alone, and the check or cleanup is tried again after the next backup.
 
 A snapshot is listed once, whole, and browsed from memory: opening the
 repository is the slow part of `ls`, so a call per folder would pay for it on

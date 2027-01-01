@@ -19,7 +19,7 @@ Keelhaven 是前端，不是分支。它内置原版 restic（0.19.1），以子
 | 验证，默认每周 | `restic check --read-data-subset=5G`，目标不是文件夹或硬盘时用 `1G` |
 | 打开快照挑选文件 | `restic ls <快照> --json` |
 | 恢复 | `restic restore <快照> --target <新文件夹>`，你选了哪些文件或文件夹，就各加一个 `--include <路径>` |
-| 你要求清理残留的锁时 | `restic unlock`，从不带 `--remove-all` |
+| 你要求清理残留的锁时，或残留的锁挡住了检查或清理时 | `restic unlock`，从不带 `--remove-all` |
 
 整个应用同一时间只跑一个 restic 进程。第二个标签是计划自己的，
 0.9.7 加的，为什么要紧，见下面「接入已有的仓库」。
@@ -29,6 +29,14 @@ Keelhaven 会先用 `restic forget --dry-run --json` 查出按策略该删哪些
 `restic forget --prune <ID>…` 按 ID 删掉其余的。检查发现数据损坏后，下一次
 检查会用 `--read-data-subset=<n>/256` 重读那一部分，不再抽新的样本，修好之前
 警告不会消失。
+
+退出 Keelhaven 时会先中断 restic，让它自己把锁删掉。崩溃或断电还是会留下锁，
+而 `check` 和 `forget --prune` 遇到锁就跑不了。从 0.9.10 起，这两个命令被锁
+挡住时，Keelhaven 会用 `restic list locks --no-lock` 和
+`restic cat lock <ID> --no-lock` 读出仓库里的锁，只有当所有的锁都超过 30 分钟
+没有续期时，才自动执行 `restic unlock`。这是 restic 自己判断残留锁的规则：
+运行中的 restic 每 5 分钟续期一次。不到 30 分钟的锁不会动，检查或清理留到
+下一次备份之后再试。
 
 一个快照只完整列出一次，之后都在内存里浏览：`ls` 慢在打开仓库，按文件夹
 逐个去列，每点一下都要再付一次这个代价。交给 `--include` 的路径会先转义，
